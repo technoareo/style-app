@@ -1,0 +1,280 @@
+import { test, expect } from "./accounts";
+import type { Page } from "@playwright/test";
+import { request } from "@playwright/test";
+
+/**
+ * Visual and ergonomic checks for the "Rack" consumer UI. Writes screenshots
+ * of every main screen at both target phone sizes in light and dark to
+ * test-results-consumer-ui/ (git-ignored) and asserts the things a screenshot
+ * can hide: no sideways scroll, 44px touch targets, visible status words.
+ */
+const SIZES = [
+  { name: "390x844", width: 390, height: 844 },
+  { name: "360x800", width: 360, height: 800 },
+] as const;
+const SCHEMES = ["light", "dark"] as const;
+const OUT = "test-results-consumer-ui";
+
+async function noSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, "page scrolls sideways").toBeLessThanOrEqual(0);
+}
+
+async function smallTargets(page: Page) {
+  return page.evaluate(() => {
+    const bad: string[] = [];
+    const nodes = document.querySelectorAll<HTMLElement>(
+      "button, a[href], select, input:not([type=hidden]):not([type=file])",
+    );
+    for (const el of nodes) {
+      const box = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (!box.width || !box.height || style.visibility === "hidden") continue;
+      if (el.closest("[inert]")) continue;
+      const label = (el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40);
+      // Checkboxes sit inside a 44px row; judge the row.
+      const host = el.matches("input[type=checkbox]") ? (el.closest("label") as HTMLElement) ?? el : el;
+      const hb = host.getBoundingClientRect();
+      if (hb.height < 43.5 || hb.width < 43.5) bad.push(`${label} ${Math.round(hb.width)}x${Math.round(hb.height)}`);
+    }
+    return bad;
+  });
+}
+
+for (const size of SIZES) {
+  for (const scheme of SCHEMES) {
+    test(`rack UI ${size.name} ${scheme}`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
+      const shot = (name: string, fullPage = false) =>
+        page.screenshot({ path: `${OUT}/${size.name}-${scheme}-${name}.png`, fullPage });
+
+      await page.goto("/");
+      await expect(page.getByText("Let’s build your first look")).toBeVisible();
+      await page.waitForTimeout(300);
+      await shot("1-today-empty");
+      await noSidewaysScroll(page);
+
+      await page
+        .getByRole("button", { name: "Explore a clearly labeled sample wardrobe" })
+        .click();
+      await expect(page.getByRole("list", { name: "Today’s outfit" })).toBeVisible();
+      await page.waitForTimeout(400);
+      await shot("2-today");
+      await shot("2-today-full", true);
+      await noSidewaysScroll(page);
+      expect(await smallTargets(page), "Today touch targets").toEqual([]);
+
+      await page.getByRole("button", { name: "Another combination" }).click();
+      await page.waitForTimeout(700);
+      await shot("3-today-rehung");
+      await page.getByRole("button", { name: "Save look", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Saved to Plan" })).toBeVisible();
+      await page.waitForTimeout(500);
+      await shot("4-today-saved");
+
+      await page.getByRole("complementary", { name: "Main navigation" }).getByRole("button", { name: "Closet", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Your closet" })).toBeVisible();
+      await page.waitForTimeout(250);
+      await shot("5-closet");
+      await shot("5-closet-full", true);
+      await noSidewaysScroll(page);
+      expect(await smallTargets(page), "Closet touch targets").toEqual([]);
+      await page.getByPlaceholder("Search by name, color or brand").fill("zzz-nothing");
+      await expect(page.getByText("No pieces match")).toBeVisible();
+      await shot("6-closet-no-match");
+      await page.getByRole("button", { name: "Clear search" }).click();
+
+      await page.getByRole("button", { name: /^Edit / }).first().click();
+      await expect(page.getByRole("dialog", { name: "Edit item details" })).toBeVisible();
+      await shot("7-item-editor");
+      await page.keyboard.press("Escape");
+
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      await expect(page.getByRole("dialog", { name: "Turn photos into your wardrobe" })).toBeVisible();
+      await page.waitForTimeout(200);
+      await shot("8-add");
+      expect(await smallTargets(page), "Add touch targets").toEqual([]);
+      await page.keyboard.press("Escape");
+
+      await page.getByRole("button", { name: "Plan", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Saved looks" })).toBeVisible();
+      await shot("9-plan");
+      await noSidewaysScroll(page);
+
+      await page.getByRole("button", { name: "Insights", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Wardrobe insights" })).toBeVisible();
+      await shot("10-insights");
+    });
+  }
+}
+
+test("a logged outfit appears in Insights and the private export", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  await page.getByRole("button", { name: "Yesterday", exact: true }).click();
+  const saved = page.waitForResponse((response) =>
+    response.url().endsWith("/api/feedback") && response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "I wore this" }).click();
+  const response = await saved;
+  expect(response.status()).toBe(201);
+  const entry = await response.json();
+  const yesterday = await page.evaluate(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 1);
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+  });
+  expect(entry.localDate).toBe(yesterday);
+  await page.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(page.locator("article").filter({ hasText: "outfits worn" }).locator("strong")).toHaveText("1");
+  const download = await page.request.get("/api/feedback/export");
+  expect(download.ok()).toBe(true);
+  expect(download.headers()["content-disposition"]).toContain("style-history.json");
+  expect((await download.json()).feedback).toEqual([entry]);
+  const guest = await request.newContext();
+  try {
+    const denied = await guest.get(new URL("/api/feedback/export", page.url()).href);
+    expect(denied.status()).toBe(401);
+    expect(denied.headers()["cache-control"]).toContain("no-store");
+  } finally {
+    await guest.dispose();
+  }
+});
+
+for (const action of [
+  { button: "Swap it", decision: "swap", swaps: "1" },
+  { button: "Not today", decision: "skip", swaps: "0" },
+]) {
+  test(`${action.button} saves a reason and updates Insights`, async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+    await page.getByRole("button", { name: action.button, exact: true }).click();
+    const saved = page.waitForResponse((response) =>
+      response.url().endsWith("/api/feedback") && response.request().method() === "POST",
+    );
+    await page.getByRole("group", { name: "Why did you choose that?" })
+      .getByRole("button", { name: "Comfort" }).click();
+    const response = await saved;
+    expect(response.status()).toBe(201);
+    expect(await response.json()).toMatchObject({ decision: action.decision, reason: "comfort" });
+    await page.getByRole("button", { name: "Insights", exact: true }).click();
+    await expect(page.locator("article").filter({ hasText: "style decisions" }).locator("strong")).toHaveText("1");
+    await expect(page.locator("article").filter({ hasText: "looks swapped" }).locator("strong")).toHaveText(action.swaps);
+    await expect(page.locator("article").filter({ hasText: "outfits worn" }).locator("strong")).toHaveText("0");
+  });
+}
+
+test("Today remains usable when wear history cannot load", async ({ page }) => {
+  await page.route("**/api/feedback", (route) => route.fulfill({
+    status: 503,
+    json: { error: "History temporarily unavailable." },
+  }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  await expect(page.getByRole("list", { name: "Today’s outfit" })).toBeVisible();
+  await page.getByRole("button", { name: "I wore this" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "That decision was not saved. Please try again." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "I wore this" })).toBeEnabled();
+  await page.getByRole("button", { name: "Insights", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Your style history could not be loaded." })).toBeVisible();
+});
+
+test("rack UI desktop 1440 light and dark", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
+    await page.goto("/");
+    const sample = page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" });
+    await sample.waitFor({ timeout: 8000 }).then(() => sample.click(), () => undefined);
+    await expect(page.getByRole("list", { name: "Today’s outfit" })).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}/desktop-${scheme}-today.png` });
+    await page.getByRole("complementary", { name: "Main navigation" }).getByRole("button", { name: "Closet", exact: true }).click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${OUT}/desktop-${scheme}-closet.png` });
+  }
+});
+
+test("reduced motion turns off tilt and re-hang animation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  const stack = page.getByRole("list", { name: "Today’s outfit" });
+  await expect(stack).toBeVisible();
+  const box = (await stack.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.1);
+  await page.mouse.move(box.x + box.width * 0.95, box.y + box.height * 0.15);
+  await page.waitForTimeout(150);
+  expect(await stack.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+  await page.getByRole("button", { name: "Another combination" }).click();
+  const name = await page
+    .locator(".swatch")
+    .first()
+    .evaluate((el) => getComputedStyle(el).animationName);
+  expect(name).toBe("none");
+});
+
+test("keyboard can reach and open a rack piece", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  const piece = page.locator(".swatch button").first();
+  await piece.focus();
+  await expect(piece).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Edit item details" })).toBeVisible();
+});
+
+test("other ways to wear it offers different combinations and applies one", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  const piece = (id: string, name: string, category: string, color: string, image: string) => ({
+    id, name, category, color, brand: "", size: "", image, warmth: "medium", available: true, reviewed: true,
+  });
+  await page.goto("/");
+  await expect(page.getByText("Opening your wardrobe…")).not.toBeVisible();
+  await page.getByLabel("Restore backup", { exact: true }).setInputFiles({
+    name: "rack.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 1,
+        name: "Rack",
+        looks: [],
+        wardrobe: [
+          piece("t1", "White tee", "Tops", "White", "👕"),
+          piece("t2", "Navy shirt", "Tops", "Navy", "👔"),
+          piece("b1", "Grey trousers", "Bottoms", "Grey", "👖"),
+          piece("b2", "Black jeans", "Bottoms", "Black", "👖"),
+          piece("s1", "White sneakers", "Shoes", "White", "👟"),
+          piece("s2", "Brown loafers", "Shoes", "Brown", "👞"),
+        ],
+      }),
+    ),
+  });
+  await expect(page.getByText(/Backup items added to your account/)).toBeVisible();
+  const stack = page.getByRole("list", { name: "Today’s outfit" });
+  await expect(stack).toBeVisible();
+  const before = await stack.locator("b").allTextContents();
+  const options = page.getByRole("button", { name: /^Wear instead:/ });
+  await expect(options.first()).toBeVisible();
+  expect(await options.count()).toBeGreaterThanOrEqual(1);
+  await page.waitForTimeout(3800);
+  await options.first().scrollIntoViewIfNeeded();
+  await page.locator(".alternatives").screenshot({ path: `${OUT}/390x844-light-11-alternatives.png` });
+  await options.first().click();
+  await page.waitForTimeout(700);
+  const after = await stack.locator("b").allTextContents();
+  expect(after).not.toEqual(before);
+  await page.screenshot({ path: `${OUT}/390x844-light-12-alternative-applied.png` });
+});

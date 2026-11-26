@@ -45,7 +45,7 @@ test("a formal gown tagged evening is offered for a formal event without being c
   ]);
   await page.getByLabel("Occasion", { exact: true }).selectOption("formal");
   await expect(page.getByText("Your formal look")).toBeVisible();
-  await expect(page.locator(".look-items .item-info b")).toHaveText([
+  await expect(page.getByRole("list", { name: "Today’s outfit" }).locator("b")).toHaveText([
     "Evening gown",
     "Formal heels",
   ]);
@@ -75,7 +75,7 @@ test("a mismatched cold-weather layer is explained separately and the look keeps
   await page.getByLabel("Season", { exact: true }).selectOption("winter");
   await page.getByLabel("Temperature · °C").fill("6");
   await expect(page.getByText("Your work look")).toBeVisible();
-  await expect(page.locator(".look-items .item-info b").last()).toHaveText(
+  await expect(page.getByRole("list", { name: "Today’s outfit" }).locator("b").last()).toHaveText(
     "Beach cover-up",
   );
   await expect(

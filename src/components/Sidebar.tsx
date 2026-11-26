@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, LogOut, Plus, Shirt, Sparkles, Sun } from "lucide-react";
+import { BarChart3, CalendarDays, LogOut, Plus, Shirt, Sun } from "lucide-react";
 
 export const TABS = ["Today", "My wardrobe", "Add", "Plan", "Insights"] as const;
 export type Tab = (typeof TABS)[number];
@@ -10,6 +10,15 @@ const LABELS: Record<Tab, string> = {
   Plan: "Plan",
   Insights: "Insights",
 };
+
+export function HangerMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M12 7.2a2.2 2.2 0 1 0-2.2-2.2" />
+      <path d="M12 7.2v2L3.4 15.6a1.6 1.6 0 0 0 1 2.9h15.2a1.6 1.6 0 0 0 1-2.9L12 9.2" />
+    </svg>
+  );
+}
 
 type Props = {
   tab: Tab;
@@ -28,14 +37,15 @@ export function Sidebar({
   onSignIn,
 }: Props) {
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="Main navigation">
       <a className="brand" href="#">
         <span className="brand-mark">
-          <Sparkles size={19} />
-        </span>{" "}
-        style<span className="brand-light">studio</span>
+          <HangerMark />
+        </span>
+        <span className="brand-word">
+          Style<span className="brand-light"> Studio</span>
+        </span>
       </a>
-      <div className="side-label">YOUR SPACE</div>
       {TABS.map((x, i) => {
         const Icon = ICONS[i];
         return (

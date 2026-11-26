@@ -11,7 +11,6 @@ export function SavedView({
 }) {
   return (
     <div className="page-title">
-      <span className="eyebrow">YOUR PERSONAL EDIT</span>
       <h1>Saved looks</h1>
       <p>Keep a snapshot of a combination you love.</p>
       {!looks.length ? (

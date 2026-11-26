@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { migrateStyleFeedback } from "../src/server/database";
+import { exportStyleHistory, recordStyleFeedback } from "../src/server/styleFeedback";
+
+function database() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+    PRAGMA foreign_keys=ON;
+    CREATE TABLE user (id TEXT PRIMARY KEY);
+    CREATE TABLE schema_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL);
+    INSERT INTO user(id) VALUES('alice'),('bob');
+  `);
+  migrateStyleFeedback(db);
+  return db;
+}
+
+const feedback = (overrides: Record<string, unknown> = {}) => ({
+  requestId: "00000000-0000-4000-8000-000000000001",
+  localDate: "2026-11-23",
+  decision: "wore",
+  itemIds: ["top", "shoe"],
+  occasion: "work",
+  temperature: 24,
+  ...overrides,
+});
+
+test("history export includes older records and only the requesting account's data", () => {
+  const db = database();
+  try {
+    const insert = db.prepare(`INSERT INTO style_feedback
+      (id,user_id,decision,item_ids_json,occasion,temperature,created_at)
+      VALUES(?,?,'wore','["top"]','work',24,?)`);
+    for (let index = 0; index < 101; index++) insert.run(String(index), "alice", index);
+    insert.run("bob-wear", "bob", 0);
+    db.prepare("INSERT INTO product_events VALUES('bob-event','bob','today_opened','{}',0)").run();
+    const alice = exportStyleHistory(db, "alice");
+    assert.equal(alice.feedback.length, 101);
+    assert.equal(alice.feedback[0].id, "0");
+    assert.deepEqual(alice.productEvents, []);
+    const bob = exportStyleHistory(db, "bob");
+    assert.deepEqual(bob.feedback.map((entry) => entry.id), ["bob-wear"]);
+    assert.deepEqual(bob.productEvents.map((event) => event.name), ["today_opened"]);
+  } finally {
+    db.close();
+  }
+});
+
+test("feedback migration is additive and idempotent", () => {
+  const db = database();
+  migrateStyleFeedback(db);
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[];
+  assert.ok(tables.some((x) => x.name === "style_feedback"));
+  assert.ok(tables.some((x) => x.name === "product_events"));
+  db.close();
+});
+
+test("style feedback stays scoped to its account and builds wear insights", () => {
+  const db = database();
+  recordStyleFeedback(db, "alice", feedback());
+  recordStyleFeedback(db, "alice", feedback({ requestId: "00000000-0000-4000-8000-000000000002", decision: "swap", reason: "comfort" }));
+  const rows = db.prepare("SELECT user_id,decision,item_ids_json FROM style_feedback ORDER BY created_at").all() as Array<{ user_id: string; decision: string; item_ids_json: string }>;
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((row) => row.user_id === "alice"));
+  assert.deepEqual(JSON.parse(rows[0].item_ids_json), ["top", "shoe"]);
+  const bobCount = db.prepare("SELECT COUNT(*) AS count FROM style_feedback WHERE user_id='bob'").get() as { count: number };
+  assert.equal(bobCount.count, 0);
+  db.close();
+});
+
+test("invalid feedback is rejected without a write", () => {
+  const db = database();
+  assert.throws(() => recordStyleFeedback(db, "alice", feedback({ localDate: "2026-02-30" })));
+  assert.throws(() => recordStyleFeedback(db, "alice", feedback({ itemIds: ["top", "top"] })));
+  assert.throws(() => recordStyleFeedback(db, "alice", feedback({ decision: "liked", itemIds: [], occasion: "party", temperature: 90 })));
+  const count = db.prepare("SELECT COUNT(*) AS count FROM style_feedback").get() as { count: number };
+  assert.equal(count.count, 0);
+  db.close();
+});
+
+test("swap and skip require a reason", () => {
+  const db = database();
+  assert.throws(() => recordStyleFeedback(db, "alice", feedback({ decision: "swap" })));
+  assert.throws(() => recordStyleFeedback(db, "alice", feedback({ requestId: "00000000-0000-4000-8000-000000000002", decision: "skip" })));
+  const count = db.prepare("SELECT COUNT(*) AS count FROM style_feedback").get() as { count: number };
+  assert.equal(count.count, 0);
+  db.close();
+});
+
+test("account deletion removes feedback and product events", () => {
+  const db = database();
+  recordStyleFeedback(db, "alice", feedback({ itemIds: ["top"] }));
+  db.prepare("INSERT INTO product_events(id,user_id,event_name,metadata_json,created_at) VALUES(?,?,?,?,?)")
+    .run("event-1", "alice", "today_opened", "{}", Date.now());
+  db.prepare("DELETE FROM user WHERE id='alice'").run();
+  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM style_feedback").get() as { count: number }).count, 0);
+  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM product_events").get() as { count: number }).count, 0);
+  db.close();
+});
+
+test("retrying the same request is idempotent and preserves the local date", () => {
+  const db = database();
+  const first = recordStyleFeedback(db, "alice", feedback({ localDate: "2026-11-24" }));
+  const retry = recordStyleFeedback(db, "alice", feedback({ localDate: "2026-11-24" }));
+  assert.equal(retry.id, first.id);
+  assert.equal(retry.localDate, "2026-11-24");
+  assert.equal((db.prepare("SELECT COUNT(*) AS count FROM style_feedback").get() as { count: number }).count, 1);
+  db.close();
+});

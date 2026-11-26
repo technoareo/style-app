@@ -416,6 +416,7 @@ CREATE INDEX IF NOT EXISTS photo_assets_user_id_idx ON photo_assets(user_id);
 export const QUEUE_METADATA_MIGRATION = "007-queue-metadata";
 export const PHYSICAL_CLEANUP_MIGRATION = "034-physical-cleanup";
 export const CAPTURE_FOUNDATION_MIGRATION = "038-capture-foundation";
+export const STYLE_FEEDBACK_MIGRATION = "039-style-feedback";
 
 function columnExists(
   db: DatabaseSync,
@@ -479,6 +480,46 @@ export function migrateApplicationSchema(db: DatabaseSync): void {
   migrateAnalysisMode(db);
   migratePhysicalCleanup(db);
   migrateCaptureFoundation(db);
+  migrateStyleFeedback(db);
+}
+
+/** Private, account-scoped events that make the daily stylist improve over time. */
+export function migrateStyleFeedback(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS style_feedback (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  request_id TEXT,
+  decision TEXT NOT NULL CHECK (decision IN ('wore','swap','skip')),
+  reason TEXT,
+  item_ids_json TEXT NOT NULL,
+  occasion TEXT NOT NULL,
+  temperature INTEGER NOT NULL,
+  local_date TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS style_feedback_user_created_idx
+  ON style_feedback(user_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS product_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  event_name TEXT NOT NULL,
+  metadata_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_events_user_created_idx
+  ON product_events(user_id, created_at DESC);
+`);
+  const feedbackColumns = db.prepare("PRAGMA table_info(style_feedback)").all() as Array<{ name: string }>;
+  if (!feedbackColumns.some((column) => column.name === "request_id"))
+    db.exec("ALTER TABLE style_feedback ADD COLUMN request_id TEXT");
+  if (!feedbackColumns.some((column) => column.name === "local_date"))
+    db.exec("ALTER TABLE style_feedback ADD COLUMN local_date TEXT");
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS style_feedback_user_request_idx
+    ON style_feedback(user_id, request_id) WHERE request_id IS NOT NULL;`);
+  db.prepare(
+    "INSERT OR IGNORE INTO schema_migrations(id, applied_at) VALUES(?, ?)",
+  ).run(STYLE_FEEDBACK_MIGRATION, Date.now());
 }
 
 /**
@@ -784,12 +825,16 @@ export function applicationMigrationApplied(db: DatabaseSync): boolean {
     const captureRecorded = db
       .prepare("SELECT 1 AS ok FROM schema_migrations WHERE id=?")
       .get(CAPTURE_FOUNDATION_MIGRATION);
+    const feedbackRecorded = db
+      .prepare("SELECT 1 AS ok FROM schema_migrations WHERE id=?")
+      .get(STYLE_FEEDBACK_MIGRATION);
     return (
       Boolean(recorded) &&
       Boolean(mailRecorded) &&
       Boolean(modeRecorded) &&
       Boolean(cleanupRecorded) &&
       Boolean(captureRecorded) &&
+      Boolean(feedbackRecorded) &&
       triggerCurrent &&
       tablePresent("physical_cleanup") &&
       Boolean(counterRow) &&
@@ -800,6 +845,8 @@ export function applicationMigrationApplied(db: DatabaseSync): boolean {
       tablePresent("extraction_jobs") &&
       tablePresent("field_edits") &&
       tablePresent("consents") &&
+      tablePresent("style_feedback") &&
+      tablePresent("product_events") &&
       ["started_at", "finished_at", "refunded", "failure_kind", "usage_day"].every((c) =>
         columnExists(db, "analysis_jobs", c),
       ) &&

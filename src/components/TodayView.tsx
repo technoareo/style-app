@@ -1,11 +1,15 @@
-import { Heart, Plus, Shuffle, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
+import type { FeedbackDecision, FeedbackReason } from "../domain/feedback";
 import type { Garment } from "../domain/types";
 import {
+  buildLook,
   seasonTemperatureWarning,
   type LookResult,
   type StyleContext,
 } from "../domain/outfit";
 import { GarmentThumb } from "./GarmentThumb";
+import { LookRack } from "./LookRack";
 import { WardrobeCard } from "./WardrobeCard";
 type Props = {
   wardrobe: Garment[];
@@ -16,7 +20,26 @@ type Props = {
   onAddPhotos: () => void;
   onSample: () => void;
   onEdit: (g: Garment) => void;
+  onFeedback: (decision: FeedbackDecision, reason?: FeedbackReason, localDate?: string) => Promise<void>;
 };
+
+const OCCASION_WORD: Record<StyleContext["occasion"], string> = {
+  everyday: "Everyday",
+  work: "Work",
+  evening: "Evening out",
+  formal: "Formal event",
+};
+const signature = (items: Garment[]) => items.map((g) => g.id).join("|");
+
+/** A plain-language read of the entered temperature. It is user input, not a forecast. */
+function feel(temperature: number): string {
+  if (temperature <= 5) return "Cold";
+  if (temperature <= 13) return "Cool";
+  if (temperature <= 20) return "Mild";
+  if (temperature <= 27) return "Warm";
+  return "Hot";
+}
+
 export function TodayView({
   wardrobe,
   result,
@@ -26,166 +49,289 @@ export function TodayView({
   onAddPhotos,
   onSample,
   onEdit,
+  onFeedback,
 }: Props) {
+  const [rehang, setRehang] = useState(false);
+  const [savedLook, setSavedLook] = useState("");
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const [responses, setResponses] = useState<Record<string, FeedbackDecision>>({});
+  const [feedbackError, setFeedbackError] = useState("");
+  const [reasonOpen, setReasonOpen] = useState<"swap" | "skip" | "">("");
+  const [logDay, setLogDay] = useState<"today" | "yesterday">("today");
+  const today = new Date().toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
+  const currentSignature = signature(result.items);
+  const feedbackDate = new Date();
+  if (logDay === "yesterday") feedbackDate.setDate(feedbackDate.getDate() - 1);
+  const localDate = `${feedbackDate.getFullYear()}-${String(feedbackDate.getMonth() + 1).padStart(2, "0")}-${String(feedbackDate.getDate()).padStart(2, "0")}`;
+  const feedbackKey = JSON.stringify([localDate, result.items.map((item) => item.id).sort()]);
+  const feedback = responses[feedbackKey];
+  const saved = result.complete && savedLook === currentSignature;
+  const warning = seasonTemperatureWarning(context);
+
+  // Up to two different combinations to choose from. Pure and local: same
+  // function the main look uses, just the next variations.
+  const alternatives = useMemo(() => {
+    if (!result.complete) return [];
+    const seen = new Set([currentSignature]);
+    const found: { offset: number; look: LookResult }[] = [];
+    for (let offset = 1; offset <= 6 && found.length < 2; offset += 1) {
+      const look = buildLook(wardrobe, {
+        ...context,
+        variation: context.variation + offset,
+      });
+      const key = signature(look.items);
+      if (!look.complete || seen.has(key)) continue;
+      seen.add(key);
+      found.push({ offset, look });
+    }
+    return found;
+  }, [wardrobe, context, result.complete, currentSignature]);
+
+  const choose = (offset: number) => {
+    setRehang(true);
+    onContext({ ...context, variation: context.variation + offset });
+  };
+  const respond = async (decision: FeedbackDecision, reason?: FeedbackReason) => {
+    if (feedbackBusy || feedback) return;
+    setFeedbackBusy(true);
+    setFeedbackError("");
+    try {
+      await onFeedback(decision, reason, localDate);
+      setResponses((previous) => ({ ...previous, [feedbackKey]: decision }));
+      setReasonOpen("");
+      if (decision === "swap") choose(1);
+    } catch {
+      setFeedbackError("That decision was not saved. Please try again.");
+    } finally { setFeedbackBusy(false); }
+  };
+  const setTemperature = (value: number) =>
+    onContext({ ...context, temperature: Math.max(-10, Math.min(45, value)) });
+
   return (
     <>
-      <section className="hero">
-        <div className="hero-copy">
-          <div className="eyebrow">LESS DECIDING. MORE YOU.</div>
-          <h1>
-            Get dressed.
-            <br />
-            <em>Feel like you.</em>
-          </h1>
-          <p>
-            Discover fresh combinations of the clothes you already own. One
-            photo is all it takes to begin.
-          </p>
-          <button className="primary" onClick={onAddPhotos}>
-            <Plus size={16} /> Add my clothes
+      <header className="today-head">
+        <h1>{today}</h1>
+        <p className="today-sub">
+          <span className="chip">
+            {feel(context.temperature)}, {context.temperature}°C
+          </span>
+          <span className="chip">{OCCASION_WORD[context.occasion]}</span>
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              const target = document.getElementById("style-occasion");
+              target?.scrollIntoView({ block: "center" });
+              target?.focus();
+            }}
+          >
+            Change plan
           </button>
-        </div>
-        <div className="hero-art">
-          <div className="sun-disc" />
-          <div className="editorial-card">
-            <span className="look-tag">THE DAILY EDIT</span>
-            <div className="outfit-emoji">
-              👕
-              <br />
-              👖
-              <br />
-              👞
-            </div>
-            <span className="card-caption">More from what you own</span>
-          </div>
-          <span className="art-star star-one">✳</span>
-        </div>
-      </section>
-      <div className="section-heading" id="look">
-        <div>
-          <span className="eyebrow">MADE FOR YOUR PLANS</span>
-          <h2>What are we dressing for?</h2>
-        </div>
-      </div>
-      <div className="style-controls">
-        <label htmlFor="style-occasion">
-          Occasion
-          <select
-            id="style-occasion"
-            aria-label="Occasion"
-            value={context.occasion}
-            onChange={(e) =>
-              onContext({
-                ...context,
-                occasion: e.target.value as StyleContext["occasion"],
-                variation: 0,
-              })
-            }
-          >
-            <option value="everyday">Everyday</option>
-            <option value="work">Work</option>
-            <option value="evening">Evening out</option>
-            <option value="formal">Formal event</option>
-          </select>
-        </label>
-        <label htmlFor="style-season">
-          Season
-          <select
-            id="style-season"
-            aria-label="Season"
-            value={context.season ?? "any"}
-            onChange={(e) =>
-              onContext({
-                ...context,
-                season: e.target.value as NonNullable<StyleContext["season"]>,
-                variation: 0,
-              })
-            }
-          >
-            <option value="any">Any season</option>
-            <option value="spring">Spring</option>
-            <option value="summer">Summer</option>
-            <option value="autumn">Autumn</option>
-            <option value="winter">Winter</option>
-          </select>
-        </label>
-        <label htmlFor="style-temperature">
-          Temperature · °C
-          <input
-            id="style-temperature"
-            type="number"
-            min="-10"
-            max="45"
-            value={context.temperature}
-            onChange={(e) =>
-              onContext({
-                ...context,
-                temperature: Math.max(
-                  -10,
-                  Math.min(45, Number(e.target.value)),
-                ),
-              })
-            }
-          />
-        </label>
-        <button
-          className="outline-button"
-          disabled={!result.complete}
-          onClick={() =>
-            onContext({ ...context, variation: context.variation + 1 })
-          }
-        >
-          <Shuffle size={15} /> Another combination
-        </button>
-      </div>
-      {seasonTemperatureWarning(context) && (
-        <p className="styling-warning" role="status">
-          {seasonTemperatureWarning(context)}
         </p>
-      )}
-      <div className="outfit-panel">
-        <div className="outfit-top">
-          <div>
-            <div className="look-name">
-              {result.complete ? result.message : "Let’s build your first look"}
+      </header>
+
+      <section className="today-grid">
+        <div className="today-look" aria-labelledby="look-name">
+          <h2 id="look-name" className="look-name">
+            {result.complete ? result.message : "Let’s build your first look"}
+          </h2>
+          <p className="look-description">
+            {!result.complete
+              ? result.message
+              : result.suitability === "mismatch"
+                ? "The closest combination from your wardrobe. It is not confirmed for this plan."
+                : "A combination from your wardrobe, ready to make your own."}
+          </p>
+
+          {result.items.length > 0 ? (
+            <LookRack items={result.items} rehang={rehang} onOpen={onEdit} />
+          ) : (
+            <div className="rack rack-empty">
+              <div className="rack-empty-art" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
             </div>
-            <p className="look-description">
-              {!result.complete
-                ? result.message
-                : result.suitability === "mismatch"
-                  ? "The closest combination from your wardrobe. It is not confirmed for this plan."
-                  : "A combination from your wardrobe, ready to make your own."}
-            </p>
-          </div>
-          {result.complete && (
-            <button className="save-button" onClick={onSave}>
-              <Heart size={16} />
-              Save look
+          )}
+
+          <div className="look-actions">
+            <button
+              className="outline-button"
+              disabled={!result.complete}
+              onClick={() => choose(1)}
+            >
+              <Shuffle size={16} /> Another combination
             </button>
+            {result.complete && (
+              <button
+                className={`save-button ${saved ? "is-saved" : ""}`}
+                aria-live="polite"
+                onClick={() => {
+                  if (saved) return;
+                  onSave();
+                  setSavedLook(currentSignature);
+                }}
+              >
+                {saved ? <Check size={16} /> : <Heart size={16} />}
+                {saved ? "Saved to Plan" : "Save look"}
+              </button>
+            )}
+          </div>
+          {result.complete && <div className="daily-feedback" aria-label="Tell us about this look">
+            <p>{feedback === "wore" ? "Added to your rotation." : feedback === "swap" ? "Swapped—and we saved why." : feedback === "skip" ? "Noted for next time." : "What did you decide?"}</p>
+            <div className="feedback-day" role="group" aria-label="Day worn">
+              <button type="button" aria-pressed={logDay === "today"} onClick={() => setLogDay("today")}>Today</button>
+              <button type="button" aria-pressed={logDay === "yesterday"} onClick={() => setLogDay("yesterday")}>Yesterday</button>
+            </div>
+            <div>
+              <button disabled={feedbackBusy || !!feedback} className="feedback-button positive" onClick={() => void respond("wore")}><Shirt size={16}/> I wore this</button>
+              <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => setReasonOpen("swap")}><Shuffle size={16}/> Swap it</button>
+              <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => setReasonOpen("skip")}><ThumbsDown size={16}/> Not today</button>
+            </div>
+            {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}
+            {reasonOpen && <div className="feedback-reasons" role="group" aria-label="Why did you choose that?">
+              <span>What felt off?</span>
+              {(["weather","occasion","comfort","colour","repeat","unavailable","other"] as FeedbackReason[]).map((reason) => <button key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>{reason === "repeat" ? "Too repetitive" : reason[0].toUpperCase() + reason.slice(1)}</button>)}
+            </div>}
+          </div>}
+
+          {!wardrobe.length && (
+            <div className="onboarding">
+              <p>Start with a top, a bottom and shoes—or a dress and shoes.</p>
+              <button className="primary" onClick={onAddPhotos}>
+                Upload my first photo
+              </button>
+              <button className="text-link" onClick={onSample}>
+                Explore a clearly labeled sample wardrobe
+              </button>
+            </div>
           )}
         </div>
-        {!!result.items.length && (
-          <>
-            <div className="look-items">
-              {result.items.map((g) => (
-                <button
-                  className="look-item look-item-button"
-                  key={g.id}
-                  onClick={() => onEdit(g)}
-                >
-                  <div className="item-visual">
-                    <GarmentThumb garment={g} />
-                  </div>
-                  <div className="item-info">
-                    <small>{g.category.toUpperCase()}</small>
-                    <b>{g.name}</b>
-                    <span>{g.color || "Color unconfirmed"}</span>
-                  </div>
-                </button>
-              ))}
+
+        <div className="today-side" role="group" aria-label="Plan for today">
+          {alternatives.length > 0 && (
+            <div className="alternatives">
+              <h2>Other ways to wear it</h2>
+              <ul>
+                {alternatives.map(({ offset, look }) => (
+                  <li key={offset}>
+                    <button
+                      type="button"
+                      onClick={() => choose(offset)}
+                      aria-label={`Wear instead: ${look.items.map((g) => g.name).join(", ")}`}
+                    >
+                      <span className="alt-thumbs" aria-hidden="true">
+                        {look.items.map((g) => (
+                          <span key={g.id} className={`alt-thumb fabric-${g.category.toLowerCase().replace(/[^a-z]+/g, "-")}`}>
+                            <GarmentThumb garment={g} />
+                          </span>
+                        ))}
+                      </span>
+                      <span className="alt-names">
+                        {look.items.map((g) => g.name).join(" · ")}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
+          )}
+
+          <fieldset className="context">
+            <legend>What are we dressing for?</legend>
+            <label htmlFor="style-occasion">
+              Occasion
+              <select
+                id="style-occasion"
+                aria-label="Occasion"
+                value={context.occasion}
+                onChange={(e) => {
+                  setRehang(true);
+                  onContext({
+                    ...context,
+                    occasion: e.target.value as StyleContext["occasion"],
+                    variation: 0,
+                  });
+                }}
+              >
+                <option value="everyday">Everyday</option>
+                <option value="work">Work</option>
+                <option value="evening">Evening out</option>
+                <option value="formal">Formal event</option>
+              </select>
+            </label>
+            <label htmlFor="style-season">
+              Season
+              <select
+                id="style-season"
+                aria-label="Season"
+                value={context.season ?? "any"}
+                onChange={(e) => {
+                  setRehang(true);
+                  onContext({
+                    ...context,
+                    season: e.target.value as NonNullable<StyleContext["season"]>,
+                    variation: 0,
+                  });
+                }}
+              >
+                <option value="any">Any season</option>
+                <option value="spring">Spring</option>
+                <option value="summer">Summer</option>
+                <option value="autumn">Autumn</option>
+                <option value="winter">Winter</option>
+              </select>
+            </label>
+            <div className="temperature">
+              <label htmlFor="style-temperature">
+                Temperature · °C
+                <input
+                  id="style-temperature"
+                  type="number"
+                  inputMode="numeric"
+                  min="-10"
+                  max="45"
+                  value={context.temperature}
+                  onChange={(e) => setTemperature(Number(e.target.value))}
+                />
+              </label>
+              <button
+                type="button"
+                className="step"
+                aria-label="One degree colder"
+                onClick={() => setTemperature(context.temperature - 1)}
+              >
+                <Minus size={16} />
+              </button>
+              <button
+                type="button"
+                className="step"
+                aria-label="One degree warmer"
+                onClick={() => setTemperature(context.temperature + 1)}
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+            <p className="context-hint">
+              Weather is what you enter here. Nothing is sent to a weather
+              service.
+            </p>
+          </fieldset>
+
+          {warning && (
+            <p className="styling-warning" role="status">
+              {warning}
+            </p>
+          )}
+
+          {!!result.items.length && (
             <div className="styling-note">
-              <Sparkles size={16} />
+              <Sparkles size={16} aria-hidden="true" />
               <div>
                 <b>Why this combination</b>
                 {result.notes.map((note) => (
@@ -193,37 +339,27 @@ export function TodayView({
                 ))}
               </div>
             </div>
-          </>
-        )}
-        {!wardrobe.length && (
-          <div className="onboarding">
-            <p>Start with a top, a bottom and shoes—or a dress and shoes.</p>
-            <button className="primary" onClick={onAddPhotos}>
-              Upload my first photo
-            </button>
-            <button className="text-link" onClick={onSample}>
-              Explore a clearly labeled sample wardrobe
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="section-heading wardrobe-head">
-        <div>
-          <span className="eyebrow">PIECES WITH POSSIBILITIES</span>
-          <h2>
+          )}
+
+        </div>
+      </section>
+
+      <section className="closet-strip" aria-labelledby="strip-title">
+        <div className="section-heading">
+          <h2 id="strip-title">
             In your wardrobe <span className="count">{wardrobe.length}</span>
           </h2>
+          <button className="outline-button" onClick={onAddPhotos}>
+            <Plus size={16} />
+            Add my clothes
+          </button>
         </div>
-        <button className="outline-button" onClick={onAddPhotos}>
-          <Plus size={16} />
-          Add photos
-        </button>
-      </div>
-      <div className="wardrobe-grid">
-        {wardrobe.slice(0, 4).map((g) => (
-          <WardrobeCard key={g.id} garment={g} onEdit={onEdit} />
-        ))}
-      </div>
+        <div className="wardrobe-grid">
+          {wardrobe.slice(0, 4).map((g) => (
+            <WardrobeCard key={g.id} garment={g} onEdit={onEdit} />
+          ))}
+        </div>
+      </section>
     </>
   );
 }

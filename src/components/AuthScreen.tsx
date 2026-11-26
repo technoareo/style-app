@@ -1,4 +1,5 @@
 "use client";
+import { HangerMark } from "./Sidebar";
 import { useState } from "react";
 import { authClient } from "../services/authClient";
 import { LaunchInfoLinks } from "./LaunchInfoLinks";
@@ -53,7 +54,9 @@ export function AuthScreen() {
   return (
     <main className="auth-screen">
       <section className="auth-card">
-        <div className="mobile-brand">✦ style studio</div>
+        <div className="mobile-brand">
+          <HangerMark /> Style Studio
+        </div>
         <h1>Your wardrobe. More possibilities.</h1>
         <p>
           Save the clothes you own and discover everyday looks. Your wardrobe

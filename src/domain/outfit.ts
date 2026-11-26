@@ -6,6 +6,8 @@ export type StyleContext = {
   variation: number;
   /** Chosen by the user, never inferred. Absent or "any" = no season preference. */
   season?: Season | "any";
+  /** Private wear counts used to favour variety; hard occasion/season rules still win. */
+  rotationCounts?: Record<string, number>;
 };
 /**
  * How well the main pieces (everything except a cold-weather layer) are
@@ -174,7 +176,10 @@ export function scoreItems(items: Garment[], context: StyleContext) {
     ...sumFit(items, context),
     score:
       colorScore(items) +
-      items.reduce((sum, g) => sum + formalityPoints(g, context), 0),
+      items.reduce(
+        (sum, g) => sum + formalityPoints(g, context) - Math.min(6, (context.rotationCounts?.[g.id] ?? 0) * 2),
+        0,
+      ),
   };
 }
 
@@ -185,6 +190,7 @@ type Info = Fit & {
   colored: boolean;
   color: string;
   patterned: boolean;
+  rotation: number;
 };
 const infoOf = (g: Garment, context: StyleContext): Info => ({
   ...fitOf(g, context),
@@ -193,6 +199,7 @@ const infoOf = (g: Garment, context: StyleContext): Info => ({
   colored: !!g.color && !neutral(g.color),
   color: g.color.toLowerCase(),
   patterned: !!g.pattern && !/solid|plain|unknown/i.test(g.pattern),
+  rotation: Math.min(6, (context.rotationCounts?.[g.id] ?? 0) * 2),
 });
 type Base = Fit & {
   items: Garment[];
@@ -202,6 +209,7 @@ type Base = Fit & {
   firstColor: string;
   mixed: boolean;
   patterned: number;
+  rotation: number;
 };
 const baseOf = (parts: Info[]): Base => {
   const base: Base = {
@@ -215,12 +223,14 @@ const baseOf = (parts: Info[]): Base => {
     firstColor: "",
     mixed: false,
     patterned: 0,
+    rotation: 0,
   };
   for (const p of parts) {
     base.hit += p.hit;
     base.miss += p.miss;
     base.near += p.near;
     base.form += p.form;
+    base.rotation += p.rotation;
     if (p.patterned) base.patterned += 1;
     if (p.colored) {
       if (!base.colored) base.firstColor = p.color;
@@ -277,7 +287,9 @@ function bestOutfits(
         (coloredCount <= 1 ? 8 : mixed ? -3 : 5) -
         Math.max(0, patterned - 1) * 4 +
         base.form +
-        shoe.form;
+        shoe.form -
+        base.rotation -
+        shoe.rotation;
       if (
         top.length === limit &&
         compare(top[limit - 1], miss, hit, near, score, base, shoe) >= 0

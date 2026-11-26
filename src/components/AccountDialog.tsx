@@ -63,6 +63,9 @@ export function AccountDialog({
         Your wardrobe and photos are private to this account. Export a backup
         before deleting your account.
       </p>
+      <a href="/api/feedback/export" download="style-history.json">
+        Download wear and feedback history
+      </a>
       {hasUnsavedChanges ? (
         <div className="save-warning" role="alert">
           <p>

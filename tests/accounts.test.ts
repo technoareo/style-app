@@ -207,11 +207,19 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
       body: { password },
     }),
   );
+  const db = getDatabase();
+  for (const owner of [alice, bob]) {
+    db.prepare(`INSERT INTO style_feedback
+      (id,user_id,decision,item_ids_json,occasion,temperature,created_at)
+      VALUES(?,?,'wore','["top"]','work',24,?)`)
+      .run(owner.id, owner.id, Date.now());
+    db.prepare("INSERT INTO product_events VALUES(?,?,'today_opened','{}',?)")
+      .run(owner.id, owner.id, Date.now());
+  }
   await auth.api.deleteUser({
     headers: new Headers({ cookie: alice.cookie }),
     body: { password: newPassword },
   });
-  const db = getDatabase();
   assert.ok(
     db
       .prepare("SELECT user_id FROM account_deletions WHERE user_id=?")
@@ -223,6 +231,8 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
     "photo_assets",
     "analysis_jobs",
     "usage_daily",
+    "style_feedback",
+    "product_events",
   ])
     assert.equal(
       (
@@ -232,6 +242,9 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
       ).count,
       0,
     );
+  for (const table of ["style_feedback", "product_events"]) {
+    assert.ok(db.prepare(`SELECT 1 FROM ${table} WHERE user_id=?`).get(bob.id));
+  }
   assert.equal((await GET(req("/api/wardrobe", alice))).status, 401);
   assert.equal((await GET(req("/api/wardrobe", bob))).status, 200);
   db.close();

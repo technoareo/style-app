@@ -6,7 +6,7 @@ import { AccountDialog } from "../components/AccountDialog";
 import { AuthScreen } from "../components/AuthScreen";
 import { authClient } from "../services/authClient";
 import { SavedView } from "../components/SavedView";
-import { Sidebar, type Tab } from "../components/Sidebar";
+import { HangerMark, Sidebar, type Tab } from "../components/Sidebar";
 import { TodayView } from "../components/TodayView";
 import { WardrobeView } from "../components/WardrobeView";
 import { LaunchInfoLinks } from "../components/LaunchInfoLinks";
@@ -16,6 +16,8 @@ import { useAnalysisJobs } from "../hooks/useAnalysisJobs";
 import { buildLook, type StyleContext } from "../domain/outfit";
 import type { Garment } from "../domain/types";
 import { useStyleStore } from "../hooks/useStyleStore";
+import { useStyleFeedback } from "../hooks/useStyleFeedback";
+import { InsightsView } from "../components/InsightsView";
 export default function Home() {
   const { data: session, isPending, error } = authClient.useSession();
   const [booted, setBooted] = useState(false);
@@ -44,6 +46,7 @@ function WardrobeApp({
   user: { id: string; name: string; email: string };
 }) {
   const store = useStyleStore(user);
+  const styleFeedback = useStyleFeedback(user.id);
   const [tab, setTab] = useState<Tab>("Today");
   const [profileOpen, setProfileOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -74,12 +77,12 @@ function WardrobeApp({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [store.hasUnsavedChanges]);
   const result = useMemo(
-    () => buildLook(store.wardrobe, context),
-    [store.wardrobe, context],
+    () => buildLook(store.wardrobe, { ...context, rotationCounts: styleFeedback.insights.wornItemIds }),
+    [store.wardrobe, context, styleFeedback.insights.wornItemIds],
   );
   const collectionLabel = store.profileName
-    ? `${store.profileName}’S COLLECTION`
-    : "YOUR PERSONAL COLLECTION";
+    ? `${store.profileName}’s collection`
+    : "Your personal collection";
   const addBlank = () =>
     setEditing({
       id: crypto.randomUUID(),
@@ -141,8 +144,9 @@ function WardrobeApp({
           </div>
         )}
         <header className="topbar">
-          <div className="mobile-brand">✦ style studio</div>
-          <span className="date">YOUR WARDROBE. YOUR POSSIBILITIES.</span>
+          <div className="mobile-brand">
+            <HangerMark /> Style Studio
+          </div>
           <button
             className="profile-button"
             onClick={() => setProfileOpen(true)}
@@ -176,6 +180,13 @@ function WardrobeApp({
             onAddPhotos={() => setUploadOpen(true)}
             onSample={store.loadSample}
             onEdit={setEditing}
+            onFeedback={async (decision, reason, localDate) => {
+              await styleFeedback.record({
+                decision, reason, itemIds: result.items.map((item) => item.id),
+                occasion: context.occasion, temperature: context.temperature, localDate,
+              });
+              store.notify(decision === "wore" ? "Added to your wear history." : "Thanks—your choice was saved.");
+            }}
           />
         )}
         {tab === "My wardrobe" && (
@@ -195,17 +206,7 @@ function WardrobeApp({
           />
         )}
         {tab === "Insights" && (
-          <section className="coming-soon" aria-labelledby="insights-title">
-            <span className="eyebrow">YOUR WEARING PATTERNS</span>
-            <h1 id="insights-title">Insights are learning.</h1>
-            <p>
-              Wear history, rotation and cost-per-wear arrive after the new
-              daily feedback loop. Your wardrobe is ready for that upgrade.
-            </p>
-            <button className="primary" onClick={() => changeTab("My wardrobe")}>
-              Review your closet
-            </button>
-          </section>
+          <InsightsView insights={styleFeedback.insights} wardrobe={store.wardrobe} loading={styleFeedback.loading} error={styleFeedback.error} />
         )}
         <footer>
           <span>PRIVATE TO YOUR ACCOUNT · {store.status.toUpperCase()}</span>

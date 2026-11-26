@@ -62,7 +62,7 @@ async function restore(
   ).toBeVisible();
 }
 const lookItems = (page: import("@playwright/test").Page) =>
-  page.locator(".look-items .item-info b");
+  page.getByRole("list", { name: "Today’s outfit" }).locator("b");
 
 test("season and occasion choices change the suggested look", async ({
   page,

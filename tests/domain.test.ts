@@ -73,6 +73,18 @@ test("new combinations stay within owned items", () => {
   );
   assert.ok(second.items.every((g) => wardrobe.some((w) => w.id === g.id)));
 });
+test("wear history rotates an equally suitable item without breaking outfit rules", () => {
+  const wardrobe = [
+    ...starterWardrobe,
+    { ...starterWardrobe[1], id: "fresh-top", name: "Fresh top" },
+  ];
+  const first = buildLook(wardrobe, everyday);
+  const worn = Object.fromEntries(first.items.map((item) => [item.id, 4]));
+  const next = buildLook(wardrobe, { ...everyday, rotationCounts: worn });
+  assert.equal(next.complete, true);
+  assert.ok(next.items.every((item) => wardrobe.some((owned) => owned.id === item.id)));
+  assert.notDeepEqual(next.items.map((item) => item.id), first.items.map((item) => item.id));
+});
 test("validates bounded detection records and rejects malformed model output", () => {
   const item = {
     name: "White tee",

@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const port = process.env.PLAYWRIGHT_PORT ?? "3000";
 const baseURL = `http://127.0.0.1:${port}`;
-const serverCommand = process.env.CI
+const serverCommand = process.env.CI || process.env.PLAYWRIGHT_STANDALONE === "1"
   ? `npm run start -- --hostname 127.0.0.1 --port ${port}`
   : `npm run dev -- --hostname 127.0.0.1 --port ${port}`;
 
@@ -26,6 +26,7 @@ export default defineConfig({
     // than Next's development toolbar, which overlaps mobile bottom navigation
     // and is never shipped to consumers.
     command: serverCommand,
+    env: { APP_URL: process.env.APP_URL ?? baseURL, PORT: port },
     url: baseURL,
     reuseExistingServer: true,
     timeout: 120000,

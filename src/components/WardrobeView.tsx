@@ -1,4 +1,4 @@
-import { Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { Camera, Plus, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Garment } from "../domain/types";
 import { WardrobeCard } from "./WardrobeCard";
@@ -11,6 +11,20 @@ type Props = {
   onEdit: (g: Garment) => void;
 };
 
+type StatusFilter = "all" | "ready" | "review" | "unavailable";
+const STATUS_LABEL: Record<StatusFilter, string> = {
+  all: "All",
+  ready: "Ready",
+  review: "Needs review",
+  unavailable: "Unavailable",
+};
+const statusOf = (item: Garment): Exclude<StatusFilter, "all"> =>
+  item.available === false
+    ? "unavailable"
+    : item.reviewed === false
+      ? "review"
+      : "ready";
+
 export function WardrobeView({
   wardrobe,
   collectionLabel,
@@ -19,26 +33,49 @@ export function WardrobeView({
   onEdit,
 }: Props) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "ready" | "review" | "unavailable">("all");
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [category, setCategory] = useState("all");
+  const categories = useMemo(
+    () => Array.from(new Set(wardrobe.map((g) => g.category))).sort(),
+    [wardrobe],
+  );
+  const counts = useMemo(() => {
+    const c = { all: wardrobe.length, ready: 0, review: 0, unavailable: 0 };
+    for (const item of wardrobe) c[statusOf(item)] += 1;
+    return c;
+  }, [wardrobe]);
   const visible = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return wardrobe.filter((item) => {
-      const matchesText = !normalized || [item.name, item.category, item.color, item.brand]
-        .some((value) => value.toLowerCase().includes(normalized));
-      const matchesFilter = filter === "all" ||
-        (filter === "ready" && item.available !== false && item.reviewed !== false) ||
-        (filter === "review" && item.reviewed === false) ||
-        (filter === "unavailable" && item.available === false);
-      return matchesText && matchesFilter;
+      const matchesText =
+        !normalized ||
+        [item.name, item.category, item.color, item.brand].some((value) =>
+          value.toLowerCase().includes(normalized),
+        );
+      const matchesStatus = filter === "all" || statusOf(item) === filter;
+      const matchesCategory = category === "all" || item.category === category;
+      return matchesText && matchesStatus && matchesCategory;
     });
-  }, [filter, query, wardrobe]);
+  }, [category, filter, query, wardrobe]);
+  const filtering = query.trim() !== "" || filter !== "all" || category !== "all";
+  const clear = () => {
+    setQuery("");
+    setFilter("all");
+    setCategory("all");
+  };
   return (
     <>
       <div className="page-title">
-        <span className="eyebrow">{collectionLabel}</span>
+        <p className="collection-label">{collectionLabel}</p>
         <h1>Your closet</h1>
         <p>
-          {wardrobe.length} {wardrobe.length === 1 ? "piece" : "pieces"}, ready for better everyday decisions.
+          {wardrobe.length} {wardrobe.length === 1 ? "piece" : "pieces"}
+          {counts.review > 0 && (
+            <>
+              {" "}
+              · <b>{counts.review} to review</b>
+            </>
+          )}
         </p>
       </div>
       <div className="upload-banner">
@@ -54,24 +91,68 @@ export function WardrobeView({
           </small>
         </div>
         <button className="primary" onClick={onUpload}>
-          <Upload size={16} /> Upload photos
+          <Camera size={16} aria-hidden="true" /> Upload photos
         </button>
       </div>
       <div className="closet-tools">
         <label className="closet-search">
           <Search size={18} aria-hidden="true" />
           <span className="sr-only">Search closet</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pieces" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by name, color or brand"
+          />
+          {query && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
         </label>
-        <div className="filter-row" aria-label="Filter closet">
-          <SlidersHorizontal size={16} aria-hidden="true" />
-          {(["all", "ready", "review", "unavailable"] as const).map((value) => (
-            <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>
-              {value === "all" ? "All" : value === "review" ? "Needs review" : value[0].toUpperCase() + value.slice(1)}
+        <div className="filter-row" role="group" aria-label="Filter closet">
+          {(Object.keys(STATUS_LABEL) as StatusFilter[]).map((value) => (
+            <button
+              key={value}
+              aria-pressed={filter === value}
+              className={filter === value ? "active" : ""}
+              onClick={() => setFilter(value)}
+            >
+              {STATUS_LABEL[value]}
+              <span className="filter-count">{counts[value]}</span>
             </button>
           ))}
         </div>
+        {categories.length > 1 && (
+          <div className="filter-row" role="group" aria-label="Filter by category">
+            {["all", ...categories].map((value) => (
+              <button
+                key={value}
+                aria-pressed={category === value}
+                className={category === value ? "active" : ""}
+                onClick={() => setCategory(value)}
+              >
+                {value === "all" ? "Every category" : value}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+      <p className="result-line" role="status">
+        {filtering
+          ? `Showing ${visible.length} of ${wardrobe.length}`
+          : ""}
+        {filtering && (
+          <button type="button" className="text-link" onClick={clear}>
+            Clear filters
+          </button>
+        )}
+      </p>
       <div className="wardrobe-grid full-grid">
         {visible.map((g) => (
           <WardrobeCard key={g.id} garment={g} onEdit={onEdit} />
@@ -79,11 +160,17 @@ export function WardrobeView({
         {visible.length === 0 && wardrobe.length > 0 && (
           <div className="closet-no-results">
             <b>No pieces match</b>
-            <span>Try another search or clear the filter.</span>
+            <span>Try another search or clear the filters.</span>
+          </div>
+        )}
+        {wardrobe.length === 0 && (
+          <div className="closet-no-results">
+            <b>Your closet is empty</b>
+            <span>Photograph a piece to hang it here.</span>
           </div>
         )}
         <button className="add-card" onClick={onAddBlank}>
-          <Plus />
+          <Plus aria-hidden="true" />
           <b>Add an item manually</b>
           <span>Create a piece and enter its brand and size</span>
         </button>

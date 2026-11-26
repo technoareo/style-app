@@ -46,7 +46,6 @@ export function ItemEditor({
 
   return (
     <Dialog title="Edit item details" onClose={onClose}>
-      <span className="eyebrow">WARDROBE ITEM</span>
       {isPhoto(draft.image) && (
         // eslint-disable-next-line @next/next/no-img-element
         <img

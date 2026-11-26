@@ -1,6 +1,7 @@
 import type { Garment, SavedLook } from "../domain/types";
 import { backupSchema } from "../domain/backup";
 import { fitDataUrl } from "../services/images";
+import type { FeedbackReason, StyleFeedback, StyleInsights } from "../domain/feedback";
 export type AccountWardrobe = {
   version: 1;
   name: string;
@@ -44,6 +45,17 @@ async function request(
         : undefined,
     );
   return data;
+}
+
+export async function loadStyleInsights(): Promise<StyleInsights> {
+  return request("/api/feedback");
+}
+
+export async function sendStyleFeedback(
+  input: Pick<StyleFeedback, "requestId" | "localDate" | "decision" | "itemIds" | "occasion" | "temperature"> & { reason?: FeedbackReason },
+  userId: string,
+): Promise<StyleFeedback> {
+  return request("/api/feedback", "POST", input, userId);
 }
 /**
  * The server processes one photo per account at a time (shared with photo

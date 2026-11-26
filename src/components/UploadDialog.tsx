@@ -659,10 +659,28 @@ export function UploadDialog({
 
   return (
     <Dialog title="Turn photos into your wardrobe" onClose={onClose} wide>
-      <p>
+      <p className="upload-lead">
         Photograph one clothing item per photo. We’ll suggest its visible
         details (category, color, pattern, fit) for you to check and correct.
       </p>
+      <ul className="photo-steps" aria-label="How it works">
+        <li>
+          <b>One item</b> flat or on a hanger, fully in frame.
+        </li>
+        <li>
+          <b>Plain background</b> and good light, nothing else in the picture.
+        </li>
+        <li>
+          <b>You review</b> every suggestion before it joins your closet.
+        </li>
+      </ul>
+      <p className="privacy-summary">
+        Your photo is analyzed on our private server, never by an outside AI
+        service. It is held for at most one hour and removed when you save,
+        discard or cancel.
+      </p>
+      <details className="more-info">
+        <summary>More about photos, accuracy and privacy</summary>
       <p className="photo-tips">
         For the best results, lay the item flat or hang it on a plain
         background in good light, fully in the frame, with nothing else in the
@@ -686,6 +704,7 @@ export function UploadDialog({
         blank; material, fit, seasons and occasions are suggestions you can
         correct.
       </p>
+      </details>
       {configured === false && (
         <p role="status" className="notice">
           Photo analysis is temporarily unavailable. Please try again later. You
@@ -721,7 +740,8 @@ export function UploadDialog({
         />
       </label>
       {busy && (
-        <div role="status">
+        <div role="status" className="busy-panel">
+          <div className="progress-stitch" aria-hidden="true" />
           <p>
             {progress} The first photo may take several minutes while the model
             loads.

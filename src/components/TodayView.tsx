@@ -15,6 +15,7 @@ type Props = {
   wardrobe: Garment[];
   result: LookResult;
   context: StyleContext;
+  rotationCounts: StyleContext["rotationCounts"];
   onContext: (context: StyleContext) => void;
   onSave: () => void;
   onAddPhotos: () => void;
@@ -44,6 +45,7 @@ export function TodayView({
   wardrobe,
   result,
   context,
+  rotationCounts,
   onContext,
   onSave,
   onAddPhotos,
@@ -82,6 +84,7 @@ export function TodayView({
     for (let offset = 1; offset <= 6 && found.length < 2; offset += 1) {
       const look = buildLook(wardrobe, {
         ...context,
+        rotationCounts,
         variation: context.variation + offset,
       });
       const key = signature(look.items);
@@ -90,7 +93,7 @@ export function TodayView({
       found.push({ offset, look });
     }
     return found;
-  }, [wardrobe, context, result.complete, currentSignature]);
+  }, [wardrobe, context, rotationCounts, result.complete, currentSignature]);
 
   const choose = (offset: number) => {
     setRehang(true);
@@ -105,7 +108,7 @@ export function TodayView({
       await onFeedback(decision, reason, localDate);
       setResponses((previous) => ({ ...previous, [feedbackKey]: decision }));
       setReasonOpen("");
-      if (decision === "swap") choose(1);
+      if (decision === "swap" && alternatives.length) choose(alternatives[0].offset);
     } catch {
       setFeedbackError("That decision was not saved. Please try again.");
     } finally {
@@ -322,6 +325,11 @@ export function TodayView({
                 <Plus size={16} />
               </button>
             </div>
+            <label className="context-ac">
+              <input type="checkbox" checked={!!context.indoorAc}
+                onChange={(event) => onContext({ ...context, indoorAc: event.target.checked })} />
+              Indoors with air-conditioning
+            </label>
             <p className="context-hint">
               Weather is what you enter here. Nothing is sent to a weather
               service.

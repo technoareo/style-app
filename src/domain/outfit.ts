@@ -3,6 +3,7 @@ export type Season = NonNullable<Garment["seasons"]>[number];
 export type StyleContext = {
   occasion: "everyday" | "work" | "evening" | "formal";
   temperature: number;
+  indoorAc?: boolean;
   variation: number;
   /** Chosen by the user, never inferred. Absent or "any" = no season preference. */
   season?: Season | "any";
@@ -432,13 +433,21 @@ export function buildLook(
     "Colors and patterns are balanced with a simple outfit rule.",
   ];
   let layer: Garment | undefined;
-  if (context.temperature < LAYER_BELOW) {
+  if (context.temperature < LAYER_BELOW || context.indoorAc) {
     layer = groups("layer")
+      .filter(({ g }) => !context.indoorAc || context.temperature < LAYER_BELOW || g.warmth !== "warm")
       .map((p) => ({ p, score: scoreItems([...core, p.g], context).score }))
       .sort((a, b) => byFit(a.p, b.p) || b.score - a.score)[0]?.p.g;
-    if (layer) choice.push(layer);
+    if (layer) {
+      choice.push(layer);
+      if (context.indoorAc && context.temperature >= LAYER_BELOW) {
+        notes.push("A removable layer is included for indoor air-conditioning.");
+      }
+    }
     else
-      notes.push("No suitable layer available. Add one for this temperature.");
+      notes.push(context.indoorAc
+        ? "No suitable layer available for air-conditioning."
+        : "No suitable layer available. Add one for this temperature.");
   }
   if (
     (context.occasion === "work" || context.occasion === "evening") &&

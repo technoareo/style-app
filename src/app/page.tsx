@@ -166,6 +166,7 @@ function WardrobeApp({
             wardrobe={store.wardrobe}
             result={result}
             context={context}
+            rotationCounts={styleFeedback.insights.wornItemIds}
             onContext={setContext}
             onSave={() =>
               store.saveLook(

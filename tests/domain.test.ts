@@ -60,6 +60,16 @@ test("cold weather adds an available layer", () =>
       (g) => g.category === "Outerwear",
     ),
   ));
+test("indoor air-conditioning suggests a light removable layer on a hot day", () => {
+  const wardrobe = starterWardrobe.map((garment) => garment.category === "Outerwear"
+    ? { ...garment, warmth: "light" as const }
+    : garment);
+  const context = { ...everyday, temperature: 30 };
+  assert.ok(!buildLook(wardrobe, context).items.some((item) => item.category === "Outerwear"));
+  const indoor = buildLook(wardrobe, { ...context, indoorAc: true });
+  assert.ok(indoor.items.some((item) => item.category === "Outerwear"));
+  assert.ok(indoor.notes.some((note) => note.includes("air-conditioning")));
+});
 test("new combinations stay within owned items", () => {
   const wardrobe = [
     ...starterWardrobe,

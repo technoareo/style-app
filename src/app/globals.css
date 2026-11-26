@@ -1162,6 +1162,8 @@ input[type="checkbox"] {
 .feedback-day button { border: 1px solid rgba(35,32,28,.15); border-radius: 999px; background: #fff; padding: .35rem .7rem; }
 .feedback-day button[aria-pressed="true"] { background: #3d1836; color: #fff; border-color: #3d1836; }
 .daily-feedback button { min-height: 44px; min-width: 44px; }
+.context .context-ac { display: flex; align-items: center; gap: .6rem; min-height: 44px; }
+.context .context-ac input { width: 1.2rem; height: 1.2rem; flex: none; }
 
 .insights-view { padding: clamp(1.25rem, 4vw, 3rem); max-width: 1180px; margin: 0 auto; }
 .insight-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 1.5rem 0; }

@@ -175,6 +175,19 @@ for (const action of [
   });
 }
 
+test("air-conditioning adds a removable layer to a hot-day outfit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  await page.getByRole("spinbutton", { name: /Temperature/ }).fill("30");
+  const ac = page.getByRole("checkbox", { name: "Indoors with air-conditioning" });
+  const explanation = page.getByText("A removable layer is included for indoor air-conditioning.");
+  await expect(explanation).toHaveCount(0);
+  await ac.check();
+  await expect(explanation).toBeVisible();
+  await ac.uncheck();
+  await expect(explanation).toHaveCount(0);
+});
+
 test("Today remains usable when wear history cannot load", async ({ page }) => {
   await page.route("**/api/feedback", (route) => route.fulfill({
     status: 503,
@@ -280,4 +293,8 @@ test("other ways to wear it offers different combinations and applies one", asyn
   const after = await stack.locator("b").allTextContents();
   expect(after).not.toEqual(before);
   await page.screenshot({ path: `${OUT}/390x844-light-12-alternative-applied.png` });
+  const nextLook = (await options.first().locator(".alt-names").innerText()).split(" · ");
+  await page.getByRole("button", { name: "Swap it", exact: true }).click();
+  await page.getByRole("button", { name: "Comfort", exact: true }).click();
+  await expect(stack.locator("b")).toHaveText(nextLook);
 });

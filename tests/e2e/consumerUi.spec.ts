@@ -175,6 +175,23 @@ for (const action of [
   });
 }
 
+test("a partial wardrobe lists the pieces still needed", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("A top and bottom, or a dress", { exact: true })).toBeVisible();
+  await page.getByLabel("Restore backup", { exact: true }).setInputFiles({
+    name: "top-only.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      version: 1, name: "Partial wardrobe", looks: [],
+      wardrobe: [{ id: "top", name: "White tee", category: "Tops", color: "White",
+        brand: "", size: "", image: "👕", available: true, reviewed: true }],
+    })),
+  });
+  await expect(page.getByText("A bottom or a dress", { exact: true })).toBeVisible();
+  await expect(page.getByText("A pair of shoes", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add clothes", exact: true })).toBeVisible();
+});
+
 test("air-conditioning adds a removable layer to a hot-day outfit", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();

@@ -23,12 +23,16 @@ test("composes complete outfits rather than first four items", () => {
   );
 });
 test("does not hallucinate missing owned items", () => {
-  assert.equal(buildLook([starterWardrobe[1]], everyday).complete, false);
+  const topOnly = buildLook([starterWardrobe.find((item) => item.category === "Tops")!], everyday);
+  assert.equal(topOnly.complete, false);
+  assert.deepEqual(topOnly.missingPieces, ["A bottom or a dress", "A pair of shoes"]);
   assert.equal(buildLook([], everyday).items.length, 0);
 });
 test("excludes laundry, unreviewed and warm items in hot weather", () => {
   for (const patch of [
     { available: false },
+    { available: true, status: "laundry" as const },
+    { available: true, status: "archived" as const },
     { reviewed: false },
     { warmth: "warm" as const },
   ])

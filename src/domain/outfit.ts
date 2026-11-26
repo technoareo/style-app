@@ -24,6 +24,7 @@ export type LookResult = {
   complete: boolean;
   message: string;
   notes: string[];
+  missingPieces?: string[];
   suitability?: Suitability;
 };
 /** The item tag that answers each plan. "formal" is the dress-code plan; its tag is "event". */
@@ -333,6 +334,8 @@ function candidateGroups(wardrobe: Garment[], context: StyleContext) {
   const usable = wardrobe.filter(
     (g) =>
       g.available !== false &&
+      g.status !== "laundry" &&
+      g.status !== "archived" &&
       g.reviewed !== false &&
       categorySlot(g.category) !== "unknown",
   );
@@ -392,6 +395,13 @@ export function buildLook(
   const bases = baseList(groups);
   const shoes = groups("shoes");
   if (!bases.length || !shoes.length) {
+    const missingPieces: string[] = [];
+    if (!bases.length) {
+      const hasTop = groups("top").length > 0;
+      const hasBottom = groups("bottom").length > 0;
+      missingPieces.push(hasTop ? "A bottom or a dress" : hasBottom ? "A top or a dress" : "A top and bottom, or a dress");
+    }
+    if (!shoes.length) missingPieces.push("A pair of shoes");
     const missing = !bases.length
       ? "a reviewed top and bottom, or a dress"
       : "reviewed shoes";
@@ -402,6 +412,7 @@ export function buildLook(
         ? `No complete formal outfit yet. Add formal ${missing}, or choose another occasion.`
         : `Add ${missing} to build a complete look.`,
       notes: [],
+      missingPieces,
     };
   }
   const options = bestOutfits(bases, shoes, VARIATION_POOL);

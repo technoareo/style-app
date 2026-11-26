@@ -63,6 +63,10 @@ export function AccountDialog({
         Your wardrobe and photos are private to this account. Export a backup
         before deleting your account.
       </p>
+      <p>
+        Your recorded outfit choices stay in your account and help personalize Today and Insights.
+        You can download them separately from your wardrobe backup.
+      </p>
       <a href="/api/feedback/export" download="style-history.json">
         Download wear and feedback history
       </a>
@@ -103,7 +107,7 @@ export function AccountDialog({
         <summary>Delete account and all saved photos</summary>
         <p>
           Deleting your account immediately removes your sign-in, wardrobe,
-          saved looks, photos and any emails still waiting to be sent from the
+          saved looks, photos, wear history and any emails still waiting to be sent from the
           live service. It is not a secure wipe of the server&apos;s storage:
           deleted data can remain in unused database space until it is
           overwritten, and in server backups made before you deleted, which are

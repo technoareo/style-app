@@ -247,5 +247,10 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
   }
   assert.equal((await GET(req("/api/wardrobe", alice))).status, 401);
   assert.equal((await GET(req("/api/wardrobe", bob))).status, 200);
+  const { GET: exportHistory } = await import("../src/app/api/feedback/export/route");
+  assert.equal((await exportHistory(req("/api/feedback/export", alice))).status, 401);
+  const bobHistory = await exportHistory(req("/api/feedback/export", bob));
+  assert.equal(bobHistory.status, 200);
+  assert.deepEqual((await bobHistory.json()).feedback.map((entry: { id: string }) => entry.id), [bob.id]);
   db.close();
 });

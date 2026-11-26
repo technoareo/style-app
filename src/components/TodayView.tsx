@@ -208,15 +208,16 @@ export function TodayView({
             </div>}
           </div>}
 
-          {!wardrobe.length && (
+          {!result.complete && (
             <div className="onboarding">
-              <p>Start with a top, a bottom and shoes—or a dress and shoes.</p>
+              <p>Eligible pieces still needed for this outfit</p>
+              <ul>{result.missingPieces?.map((piece) => <li key={piece}>{piece}</li>)}</ul>
               <button className="primary" onClick={onAddPhotos}>
-                Upload my first photo
+                {wardrobe.length ? "Add clothes" : "Upload my first photo"}
               </button>
-              <button className="text-link" onClick={onSample}>
+              {!wardrobe.length && <button className="text-link" onClick={onSample}>
                 Explore a clearly labeled sample wardrobe
-              </button>
+              </button>}
             </div>
           )}
         </div>

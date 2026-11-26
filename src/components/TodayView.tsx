@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
 import type { FeedbackDecision, FeedbackReason } from "../domain/feedback";
 import type { Garment } from "../domain/types";
@@ -54,6 +54,7 @@ export function TodayView({
   const [rehang, setRehang] = useState(false);
   const [savedLook, setSavedLook] = useState("");
   const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const submittingFeedback = useRef(false);
   const [responses, setResponses] = useState<Record<string, FeedbackDecision>>({});
   const [feedbackError, setFeedbackError] = useState("");
   const [reasonOpen, setReasonOpen] = useState<"swap" | "skip" | "">("");
@@ -96,7 +97,8 @@ export function TodayView({
     onContext({ ...context, variation: context.variation + offset });
   };
   const respond = async (decision: FeedbackDecision, reason?: FeedbackReason) => {
-    if (feedbackBusy || feedback) return;
+    if (submittingFeedback.current || feedback) return;
+    submittingFeedback.current = true;
     setFeedbackBusy(true);
     setFeedbackError("");
     try {
@@ -106,7 +108,10 @@ export function TodayView({
       if (decision === "swap") choose(1);
     } catch {
       setFeedbackError("That decision was not saved. Please try again.");
-    } finally { setFeedbackBusy(false); }
+    } finally {
+      submittingFeedback.current = false;
+      setFeedbackBusy(false);
+    }
   };
   const setTemperature = (value: number) =>
     onContext({ ...context, temperature: Math.max(-10, Math.min(45, value)) });

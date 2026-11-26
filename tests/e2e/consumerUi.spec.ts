@@ -119,7 +119,10 @@ test("a logged outfit appears in Insights and the private export", async ({ page
   const saved = page.waitForResponse((response) =>
     response.url().endsWith("/api/feedback") && response.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "I wore this" }).click();
+  await page.getByRole("button", { name: "I wore this" }).evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    (button as HTMLButtonElement).click();
+  });
   const response = await saved;
   expect(response.status()).toBe(201);
   const entry = await response.json();

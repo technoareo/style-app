@@ -68,11 +68,28 @@ export function TodayView({
   const [feedbackError, setFeedbackError] = useState("");
   const [reasonOpen, setReasonOpen] = useState<"swap" | "skip" | "">("");
   const [logDay, setLogDay] = useState<"today" | "yesterday">("today");
-  const [weather, setWeather] = useState<ReturnType<typeof parseSingaporeWeather>>();
+  const [weather, setWeather] = useState<ReturnType<typeof parseSingaporeWeather> & { forecastDeadline: number }>();
   const [weatherBusy, setWeatherBusy] = useState(false);
   const [weatherError, setWeatherError] = useState("");
   const weatherRequest = useRef<AbortController | null>(null);
   useEffect(() => () => weatherRequest.current?.abort(), []);
+  const forecastDeadline = weather?.forecastDeadline;
+  useEffect(() => {
+    if (forecastDeadline === undefined) return;
+    const expire = () => {
+      if (performance.now() < forecastDeadline) return;
+      setWeather((current) => current?.forecastDeadline === forecastDeadline
+        ? { ...current, forecast: null, forecastEndsAt: null } : current);
+    };
+    const timer = window.setTimeout(expire, Math.max(0, Math.ceil(forecastDeadline - performance.now())));
+    document.addEventListener("visibilitychange", expire);
+    window.addEventListener("pageshow", expire);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+      window.removeEventListener("pageshow", expire);
+    };
+  }, [forecastDeadline]);
   const today = new Date().toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
@@ -143,9 +160,16 @@ export function TodayView({
     try {
       const response = await fetch("/api/weather/singapore", { cache: "no-store", signal: request.signal });
       if (!response.ok) throw new Error("Weather unavailable");
-      const current: ReturnType<typeof parseSingaporeWeather> = await response.json();
+      const current: ReturnType<typeof parseSingaporeWeather> & { servedAt: number } = await response.json();
       if (request.signal.aborted) return;
-      setWeather(current);
+      const remaining = Date.parse(current.forecastEndsAt ?? "") - current.servedAt;
+      const usable = Number.isFinite(remaining) && remaining > 0 && remaining <= 2 * 60 * 60_000;
+      setWeather({
+        ...current,
+        forecast: usable ? current.forecast : null,
+        forecastEndsAt: usable ? current.forecastEndsAt : null,
+        forecastDeadline: performance.now() + (usable ? remaining : 0),
+      });
       onContext((previous) => ({ ...previous, temperature: current.temperature }));
     } catch {
       if (!request.signal.aborted) {

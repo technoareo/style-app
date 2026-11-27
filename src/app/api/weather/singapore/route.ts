@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     const weather = await loadSingaporeWeather().catch(() => {
       throw new RequestError(503, "Live weather is unavailable. Enter the temperature manually.");
     });
-    return NextResponse.json(weather, { headers: privateHeaders });
+    return NextResponse.json({ ...weather, servedAt: Date.now() }, { headers: privateHeaders });
   } catch (error) {
     return errorResponse(error);
   }

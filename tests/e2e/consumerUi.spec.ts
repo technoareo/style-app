@@ -216,6 +216,7 @@ test("a partial wardrobe lists the pieces still needed", async ({ page }) => {
 });
 
 test("Singapore weather applies an observation and allows manual fallback", async ({ page }) => {
+  await page.clock.install();
   let fail = false;
   await page.route("**/api/weather/singapore", (route) => fail
     ? route.fulfill({ status: 503, json: { error: "Weather unavailable." } })
@@ -225,6 +226,7 @@ test("Singapore weather applies an observation and allows manual fallback", asyn
       forecast: "Showers",
       forecastEndsAt: "2026-11-27T11:00:00+08:00",
       accessedAt: "2026-11-27T09:30:00+08:00",
+      servedAt: Date.parse("2026-11-27T10:59:30+08:00"),
     } }));
   await page.goto("/");
   const weather = page.getByRole("button", { name: "Use central Singapore weather" });
@@ -233,6 +235,11 @@ test("Singapore weather applies an observation and allows manual fallback", asyn
   await expect(temperature).toHaveValue("29");
   await expect(page.getByText(/City 2-hour outlook: Showers/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Singapore Open Data Licence" })).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByText(/City 2-hour outlook: Showers/)).toHaveCount(0);
+  await expect(temperature).toHaveValue("29");
+  await weather.click();
+  await expect(page.getByText(/City 2-hour outlook: Showers/)).toBeVisible();
   fail = true;
   await weather.click();
   await expect(page.getByText(/Live weather is unavailable/)).toBeVisible();

@@ -388,6 +388,30 @@ function readStoredDocument(json: string): PreparedPayload["data"] | undefined {
   return undefined;
 }
 
+function checkSavedLookLinks(data: PreparedPayload["data"], prior?: PreparedPayload["data"]) {
+  const currentIds = new Set(data.wardrobe.map(({ id }) => id));
+  const formerIds = new Set(prior?.wardrobe.map(({ id }) => id));
+  const legacy = new Map<string, number>();
+  for (const look of prior?.looks ?? []) {
+    for (const item of look.items) {
+      if (formerIds.has(item.id)) continue;
+      const key = JSON.stringify([look.id, item]);
+      legacy.set(key, (legacy.get(key) ?? 0) + 1);
+    }
+  }
+  for (const look of data.looks) {
+    for (const item of look.items) {
+      if (currentIds.has(item.id)) continue;
+      const key = JSON.stringify([look.id, item]);
+      const remaining = legacy.get(key) ?? 0;
+      if (!remaining) {
+        throw new RequestError(400, "Choose Closet items for new saved-look pieces.", { code: "saved_look_item_unlinked" });
+      }
+      legacy.set(key, remaining - 1);
+    }
+  }
+}
+
 /**
  * The atomic part of a save. Everything that depends on database state is
  * here, in one transaction (it joins the caller's runWriteTransaction, or
@@ -401,6 +425,7 @@ function readStoredDocument(json: string): PreparedPayload["data"] | undefined {
 export function commitWardrobeSave(
   userId: string,
   prepared: PreparedWardrobeSave,
+  enforceSavedLookLinks = false,
 ) {
   const payload =
     prepared !== null && typeof prepared === "object"
@@ -448,6 +473,9 @@ export function commitWardrobeSave(
     const removed = new Set((prior?.wardrobe ?? []).filter((item) =>
       typeof item?.id === "string" && payload.snapshotOnlyIds.has(item.id)).map(({ id }) => id));
     const corrected = removed.size ? stripRemovedLookItems(payload.data, removed) : undefined;
+    if (enforceSavedLookLinks && payload.snapshotOnlyIds.size) {
+      checkSavedLookLinks(corrected ?? payload.data, prior);
+    }
     const keep = corrected ? references(corrected) : payload.references;
     checkOwnership(keep);
     db.prepare(

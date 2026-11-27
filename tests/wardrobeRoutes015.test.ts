@@ -17,6 +17,8 @@ import {
   DAY,
   addPhoto,
   dataDir,
+  garment,
+  look,
   origin,
   oversizeDocument,
   photoExists,
@@ -72,6 +74,41 @@ const putRequest = (s: Session, body: string, extra: Record<string, string> = {}
     headers: headers(s, extra),
     body,
   });
+
+test("wardrobe writes reject new unmanaged look pieces and retain existing ones for repair", async () => {
+  const alice = await verifiedSession("look-links-alice");
+  const bob = await verifiedSession("look-links-bob");
+  const ownPhoto = addPhoto(alice.id, 0);
+  const foreignPhoto = addPhoto(bob.id, 0);
+  const current = garment(ownPhoto, "Current piece");
+  const archived = garment(ownPhoto, "Legacy piece");
+  const legacy = look(archived);
+  const initial = { ...space(0), wardrobe: [current], looks: [legacy] };
+  const save = (data: unknown) => PUT(putRequest(alice, JSON.stringify(data)));
+  const rejectNew = async (data: unknown) => {
+    const response = await save(data);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, "saved_look_item_unlinked");
+  };
+  await rejectNew(initial);
+  assert.equal(storedRow(alice.id), undefined);
+  putRawRow(alice.id, 1, JSON.stringify(initial));
+  const legacySave = { ...initial, revision: 1, name: "Edited Closet name" };
+  assert.equal((await save(legacySave)).status, 200);
+
+  const revision = 2;
+  await rejectNew({ ...legacySave, revision, looks: [legacy, look(archived)] });
+  await rejectNew({ ...legacySave, revision, looks: [{ ...legacy, items: [archived, archived] }] });
+  await rejectNew({ ...legacySave, revision, looks: [look(garment(foreignPhoto, "Foreign piece"))] });
+  const foreignImage = { ...current, image: `/api/photos/${foreignPhoto}` };
+  assert.equal((await save({ ...legacySave, revision, looks: [look(foreignImage)] })).status, 400);
+  assert.equal((await save({
+    ...legacySave, revision, looks: [look(...Array.from({ length: 11 }, () => current))],
+  })).status, 400);
+  assert.equal(storedRow(alice.id)?.revision, revision);
+  assert.equal((await save({ ...legacySave, revision, looks: [{ ...legacy, items: [current] }] })).status, 200);
+  await rejectNew({ ...legacySave, revision: 3, looks: [legacy] });
+});
 const quota = (s: Session) =>
   (
     getDatabase()

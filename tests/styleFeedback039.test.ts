@@ -41,11 +41,17 @@ test("feedback analytics requires opt-in and never duplicates an event on replay
     const swap = feedback({ requestId: crypto.randomUUID(), decision: "swap", reason: "comfort" });
     recordStyleFeedback(db, "alice", swap);
     recordStyleFeedback(db, "alice", swap);
-    setAnalyticsConsent(db, "alice", false);
-    recordStyleFeedback(db, "alice", feedback({ requestId: crypto.randomUUID() }));
     const events = exportStyleHistory(db, "alice").productEvents;
     assert.deepEqual(events.map(({ name }) => name).sort(), ["outfit_swapped", "wear_feedback_recorded"]);
     assert.ok(events.every(({ metadata }) => JSON.stringify(metadata) === "{}"));
+    setAnalyticsConsent(db, "bob", true);
+    recordStyleFeedback(db, "bob", feedback());
+    setAnalyticsConsent(db, "alice", false);
+    recordStyleFeedback(db, "alice", feedback({ requestId: crypto.randomUUID() }));
+    const history = exportStyleHistory(db, "alice");
+    assert.deepEqual(history.productEvents, []);
+    assert.equal(history.feedback.length, 3);
+    assert.equal(exportStyleHistory(db, "bob").productEvents.length, 1);
   } finally {
     db.close();
   }

@@ -24,6 +24,9 @@ export function setAnalyticsConsent(db: DatabaseSync, userId: string, granted: b
     VALUES(?,?,?,?,?) ON CONFLICT(user_id,purpose) DO UPDATE SET
     granted=excluded.granted, policy_version=excluded.policy_version, updated_at=excluded.updated_at`)
     .run(userId, PURPOSE, Number(granted), POLICY_VERSION, Date.now());
+  if (!granted) {
+    db.prepare("DELETE FROM product_events WHERE user_id=?").run(userId);
+  }
 }
 
 export function recordFeedbackAnalytics(

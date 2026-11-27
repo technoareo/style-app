@@ -106,7 +106,8 @@ export function AccountDialog({
         <p>
           Style Studio records when you save outfit feedback or swap a look. These events are linked to
           your account for export and deletion. They contain no photos, garment details, or reasons.
-          Turning this off stops future collection. Usage events are kept for up to about 13 months.
+          Turning this off removes your saved usage events and stops future collection.
+          While sharing is on, usage events are kept for up to about 13 months.
         </p>
         {analyticsError && <p role="alert">{analyticsError}</p>}
       </fieldset>

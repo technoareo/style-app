@@ -115,15 +115,41 @@ function LookEditor({ look, wardrobe, onClose, onSave }: {
   const visible = wardrobe.filter((item) =>
     `${item.name} ${item.category} ${item.color}`.toLowerCase().includes(query.trim().toLowerCase()));
   const occasions = [...new Set<string>([...OCCASIONS, look?.occasion || "everyday"])];
+  const unresolved = look?.items.filter((item) => selected.includes(item.id) && !ownedById.has(item.id)) ?? [];
+  const canSave = !!name.trim() && items.length > 0 && items.length <= 10 && !unresolved.length;
   return <Dialog title={look ? "Edit saved look" : "Create a look"} onClose={onClose}>
     <form className="look-editor" onSubmit={(event) => {
       event.preventDefault();
-      if (name.trim() && items.length && items.length <= 10) onSave(items, name.trim(), occasion);
+      if (canSave) onSave(items, name.trim(), occasion);
     }}>
       <label>Look name<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} /></label>
       <label>Occasion<select value={occasion} onChange={(event) => setOccasion(event.target.value)}>
         {occasions.map((value) => <option key={value}>{value}</option>)}
       </select></label>
+      {!!unresolved.length && <fieldset>
+        <legend>Pieces to review</legend>
+        {unresolved.map((snapshot) => {
+          const matches = wardrobe.filter((item) =>
+            item.name === snapshot.name && item.category === snapshot.category &&
+            item.color === snapshot.color && item.brand === snapshot.brand &&
+            item.size === snapshot.size && item.image === snapshot.image);
+          const match = matches.length === 1 ? matches[0] : undefined;
+          const resolve = (replacement?: string) => {
+            setSelected((previous) => previous.flatMap((id) =>
+              id !== snapshot.id ? [id] : replacement ? [replacement] : []));
+          };
+          return <div key={snapshot.id}>
+            <p>{snapshot.name} is missing its Closet link.</p>
+            <div className="saved-look-actions">
+              {match && <button type="button" className="outline-button"
+                disabled={items.length >= 10 && !selected.includes(match.id)}
+                onClick={() => resolve(match.id)}>Use Closet match for {snapshot.name}</button>}
+              <button type="button" className="outline-button"
+                onClick={() => resolve()}>Leave out {snapshot.name}</button>
+            </div>
+          </div>;
+        })}
+      </fieldset>}
       <label>Find Closet items<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       <fieldset>
         <legend>Choose Closet items ({items.length}/10)</legend>
@@ -142,7 +168,7 @@ function LookEditor({ look, wardrobe, onClose, onSave }: {
           {!visible.length && <p>No Closet items match.</p>}
         </div>
       </fieldset>
-      <button className="primary" disabled={!name.trim() || !items.length || items.length > 10}>Save look</button>
+      <button className="primary" disabled={!canSave}>Save look</button>
     </form>
   </Dialog>;
 }

@@ -1,5 +1,47 @@
 import { test, expect } from "./accounts";
 
+test("older saved looks offer explicit repair and leave ambiguous pieces for review", async ({ page }) => {
+  await page.goto("/");
+  const item = (id: string, name: string, category: string) => ({
+    id, name, category, color: "Navy", brand: "", size: "", image: "👕", available: true, reviewed: true,
+  });
+  const top = item("top", "Blue tee", "Tops");
+  const bottoms = item("bottom", "Denim", "Bottoms");
+  const shoes = item("shoe", "Loafers", "Shoes");
+  const accessory = item("bag", "Evening bag", "Accessories");
+  await page.getByLabel("Restore backup", { exact: true }).setInputFiles({
+    name: "older-look.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      version: 1,
+      name: "Older Closet",
+      wardrobe: [top, bottoms, shoes, accessory, { ...accessory, id: "second-bag" }],
+      looks: [{
+        id: "older-look", name: "Older look", occasion: "work", createdAt: "2026-01-01T00:00:00.000Z",
+        items: [{ ...top, id: "old-top" }, bottoms, shoes, { ...accessory, id: "old-bag" }],
+      }],
+    })),
+  });
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await expect(page.getByText("Incomplete look.")).toBeVisible();
+  await page.getByRole("button", { name: "Edit look" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit saved look" });
+  const save = dialog.getByRole("button", { name: "Save look" });
+  await expect(save).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Use Closet match for Evening bag" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Use Closet match for Blue tee" }).click();
+  await expect(save).toBeDisabled();
+  await dialog.getByRole("button", { name: "Leave out Evening bag" }).click();
+  await save.click();
+  await expect(page.getByText("Incomplete look.")).toHaveCount(0);
+  await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  const look = page.getByRole("article").filter({ hasText: "Older look" });
+  await expect(look.getByText("Blue tee")).toBeVisible();
+  await expect(look.getByText("Evening bag")).toHaveCount(0);
+});
+
 test("a custom saved look can be created, edited, and kept in sync with removed Closet items", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();

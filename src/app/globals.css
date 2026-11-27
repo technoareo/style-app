@@ -1104,7 +1104,7 @@ input[type="checkbox"] {
   max-height: min(26vh, 240px);
   overflow-y: auto;
 }
-.look-editor-items label {
+.modal .look-editor-items label {
   min-height: 44px;
   display: flex;
   align-items: center;

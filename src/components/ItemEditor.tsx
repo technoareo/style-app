@@ -6,6 +6,8 @@ import { ItemAttributes } from "./ItemAttributes";
 
 type Props = {
   garment: Garment;
+  savedLookCount: number;
+  emptiedLookCount: number;
   onSave: (g: Garment) => void;
   onRemove: (id: string) => void;
   onAddFromPhoto: (photo: string) => void;
@@ -26,12 +28,15 @@ type TextField =
 
 export function ItemEditor({
   garment,
+  savedLookCount,
+  emptiedLookCount,
   onSave,
   onRemove,
   onAddFromPhoto,
   onClose,
 }: Props) {
   const [draft, setDraft] = useState(garment);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const field = (key: TextField, label: string, placeholder?: string) => (
     <>
       <label htmlFor={`edit-${key}`}>{label}</label>
@@ -44,8 +49,22 @@ export function ItemEditor({
     </>
   );
 
+  if (confirmRemoval) {
+    return <Dialog key="remove" title="Remove Closet item?" onClose={() => setConfirmRemoval(false)}>
+      <p>Remove {garment.name} from your Closet?</p>
+      {savedLookCount > 0 && <p>This also removes it from {savedLookCount} saved {savedLookCount === 1 ? "look" : "looks"}.</p>}
+      {emptiedLookCount > 0 && <p>{emptiedLookCount === 1
+        ? "One saved look will be removed because it has no other items."
+        : `${emptiedLookCount} saved looks will be removed because they have no other items.`}</p>}
+      <div className="modal-actions">
+        <button className="outline-button" onClick={() => setConfirmRemoval(false)}>Keep item</button>
+        <button className="danger-button" onClick={() => onRemove(garment.id)}>Remove item</button>
+      </div>
+    </Dialog>;
+  }
+
   return (
-    <Dialog title="Edit item details" onClose={onClose}>
+    <Dialog key="edit" title="Edit item details" onClose={onClose}>
       {isPhoto(draft.image) && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -123,7 +142,7 @@ export function ItemEditor({
       </label>
       {draft.evidence && <p>{draft.evidence}</p>}
       <div className="modal-actions">
-        <button className="danger-button" onClick={() => onRemove(draft.id)}>
+        <button className="danger-button" onClick={() => setConfirmRemoval(true)}>
           <Trash2 size={15} /> Remove
         </button>
         <button

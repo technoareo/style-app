@@ -268,6 +268,9 @@ function WardrobeApp({
         <ItemEditor
           key={editing.id}
           garment={editing}
+          savedLookCount={store.looks.filter((look) => look.items.some((item) => item.id === editing.id)).length}
+          emptiedLookCount={store.looks.filter((look) =>
+            look.items.length > 0 && look.items.every((item) => item.id === editing.id)).length}
           onSave={saveEdit}
           onRemove={(id) => {
             store.removeGarment(id);

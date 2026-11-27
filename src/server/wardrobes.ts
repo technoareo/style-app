@@ -282,14 +282,15 @@ type PreparedPayload = {
   readonly json: string;
   readonly references: ReadonlySet<string>;
   readonly photoIds: readonly string[];
+  readonly data: ReturnType<typeof backupSchema.parse>;
+  readonly snapshotOnlyIds: ReadonlySet<string>;
 };
 
 /**
  * Objects issued by prepareWardrobeSave, mapped to the payload the commit
  * trusts. Not exported, so no other module can add an entry. The payload is
- * built once from the one validated parse (json, references and photoIds come
- * from the same value), so the commit needs no JSON.parse and no re-derivation
- * inside the write hold, and nothing a caller can reach is ever consulted.
+ * built once from the validated parse and never exposed to the caller. Only
+ * removal of stale look references may change that prepared document.
  */
 const issued = new WeakMap<object, PreparedPayload>();
 
@@ -344,12 +345,17 @@ export function prepareWardrobeSave(input: unknown): PreparedWardrobeSave {
       "Your wardrobe is too large. Export a backup and remove unused looks.",
     );
   const referenceSet = references(parsed.data);
+  const closetIds = new Set(parsed.data.wardrobe.map(({ id }) => id));
+  const snapshotOnlyIds = new Set(parsed.data.looks.flatMap((look) =>
+    look.items.map(({ id }) => id).filter((id) => !closetIds.has(id))));
   const photoIds = Object.freeze([...referenceSet]);
   const payload: PreparedPayload = Object.freeze({
     revision,
     json,
     references: referenceSet,
     photoIds,
+    data: parsed.data,
+    snapshotOnlyIds,
   });
   // The public object has its own frozen arrays: freezing a Set would not stop
   // add()/delete(), so no Set is ever handed out.
@@ -361,6 +367,25 @@ export function prepareWardrobeSave(input: unknown): PreparedWardrobeSave {
   });
   issued.set(prepared, payload);
   return prepared;
+}
+
+function stripRemovedLookItems(data: PreparedPayload["data"], remove: ReadonlySet<string>) {
+  const looks = data.looks.flatMap((look) => {
+    const items = look.items.filter(({ id }) => !remove.has(id));
+    if (items.length === look.items.length) return [look];
+    return items.length ? [{ ...look, items }] : [];
+  });
+  return { ...data, looks };
+}
+
+function readStoredDocument(json: string): PreparedPayload["data"] | undefined {
+  try {
+    const value = JSON.parse(json);
+    if (shapedReferences(value)) return value;
+  } catch {
+    // The replacement remains authoritative when the previous row is damaged.
+  }
+  return undefined;
 }
 
 /**
@@ -385,35 +410,57 @@ export function commitWardrobeSave(
   const { revision, json } = payload;
   const db = getDatabase();
   return inTransaction(db, () => {
-    const owns = db.prepare(
-      "SELECT id FROM photo_assets WHERE id=? AND user_id=?",
-    );
-    for (const id of payload.photoIds)
-      if (!owns.get(id, userId))
-        throw new RequestError(400, "A wardrobe photo is unavailable.");
+    const owns = db.prepare("SELECT id FROM photo_assets WHERE id=? AND user_id=?");
+    const checkOwnership = (ids: Iterable<string>) => {
+      for (const id of ids)
+        if (!owns.get(id, userId)) throw new RequestError(400, "A wardrobe photo is unavailable.");
+    };
     const row = db
       .prepare("SELECT revision,data_json FROM wardrobe_spaces WHERE user_id=?")
       .get(userId) as { revision: number; data_json: string } | undefined;
     if ((row?.revision ?? 0) !== revision) {
       // A response may be lost after commit. A byte-identical desired state
       // is safe to acknowledge; different stale edits still conflict.
-      if (row?.data_json === json) return { revision: row.revision };
+      if (row?.data_json === json) {
+        checkOwnership(payload.photoIds);
+        return { revision: row.revision };
+      }
+      if (row?.revision === revision + 1 && payload.snapshotOnlyIds.size) {
+        const current = readStoredDocument(row.data_json);
+        if (current) {
+          const savedIds = new Set(current.looks.flatMap((look) => look.items.map(({ id }) => id)));
+          const possibleRemovals = new Set([...payload.snapshotOnlyIds].filter((id) => !savedIds.has(id)));
+          const candidate = stripRemovedLookItems(payload.data, possibleRemovals);
+          if (JSON.stringify(candidate) === row.data_json) {
+            checkOwnership(references(candidate));
+            return { revision: row.revision, looks: current.looks };
+          }
+        }
+      }
+      // An unavailable photo is still reported before the revision conflict.
+      checkOwnership(payload.photoIds);
       throw new RequestError(
         409,
         "Your wardrobe changed on another device. Export your unsaved changes, then reload before editing again.",
       );
     }
+    const prior = row && payload.snapshotOnlyIds.size ? readStoredDocument(row.data_json) : undefined;
+    const removed = new Set((prior?.wardrobe ?? []).filter((item) =>
+      typeof item?.id === "string" && payload.snapshotOnlyIds.has(item.id)).map(({ id }) => id));
+    const corrected = removed.size ? stripRemovedLookItems(payload.data, removed) : undefined;
+    const keep = corrected ? references(corrected) : payload.references;
+    checkOwnership(keep);
     db.prepare(
       "INSERT INTO wardrobe_spaces(user_id,revision,data_json) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision,data_json=excluded.data_json",
-    ).run(userId, revision + 1, json);
+    ).run(userId, revision + 1, corrected ? JSON.stringify(corrected) : json);
     // The replaced document is read here, inside the transaction, so the
     // reclaimed set always reflects what was current when this save committed.
     // One that cannot be read (not JSON, not wardrobe-shaped) contributes an
     // empty set: the document being saved is authoritative for `keep`, and the
     // 24 h grace sweep still applies. The save is not blocked by corruption.
     const old = (row && storedReferences(row.data_json)) || new Set<string>();
-    reclaimPhotos(userId, payload.references, old, Date.now());
-    return { revision: revision + 1 };
+    reclaimPhotos(userId, keep, old, Date.now());
+    return { revision: revision + 1, ...(corrected && { looks: corrected.looks }) };
   });
 }
 

@@ -126,7 +126,7 @@ export async function saveAccountWardrobe(
   }
   const normalized = { ...space, wardrobe, looks };
   const result = await request("/api/wardrobe", "PUT", normalized, userId);
-  return { ...normalized, revision: result.revision };
+  return { ...normalized, looks: result.looks ?? normalized.looks, revision: result.revision };
 }
 export async function portableBackup(space: AccountWardrobe) {
   const images = new Map<string, string>();

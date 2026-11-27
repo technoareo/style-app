@@ -69,6 +69,28 @@ after(() => {
 const rejectsWith = (status: number) => (error: unknown) =>
   error instanceof RequestError && error.status === status;
 
+test("an older client's Closet removal prunes saved references and preserves shared photos", async () => {
+  const user = await newRepositoryUser("look-removal");
+  const shared = addPhoto(user, 0);
+  const exclusive = addPhoto(user, 0);
+  const deleted = garment(shared, "Removed piece", exclusive);
+  const retained = garment(shared, "Distinct piece");
+  const mixedLook = look(deleted, retained);
+  const emptyLook = look(deleted);
+  const original = { ...space(0), wardrobe: [deleted, retained], looks: [mixedLook, emptyLook] };
+  assert.deepEqual(saveWardrobe(user, original), { revision: 1 });
+
+  const olderClient = { ...original, revision: 1, wardrobe: [retained] };
+  const result = saveWardrobe(user, olderClient);
+  assert.deepEqual(result, { revision: 2, looks: [{ ...mixedLook, items: [retained] }] });
+  assert.equal(photoExists(exclusive), false);
+  assert.equal(photoExists(shared), true);
+  assert.deepEqual(saveWardrobe(user, olderClient), result, "a lost reply can be acknowledged");
+  assert.throws(() => saveWardrobe(user, { ...olderClient, name: "Stale change" }), rejectsWith(400));
+  const stored = readWardrobe(user, "Test wardrobe").wardrobe;
+  assert.deepEqual(stored.looks, result.looks);
+});
+
 test("an ordinary read takes neither the write gate nor the SQLite write lock, and a missing wardrobe stays revision 0 without a row", async () => {
   const alice = await newRepositoryUser("read-first");
   getDatabase(); // warm

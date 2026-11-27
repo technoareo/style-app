@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { migrateStyleFeedback } from "../src/server/database";
 import { exportStyleHistory, recordStyleFeedback } from "../src/server/styleFeedback";
-import { setAnalyticsConsent } from "../src/server/productAnalytics";
+import { ANALYTICS_RETENTION_DAYS, pruneProductEvents, setAnalyticsConsent } from "../src/server/productAnalytics";
 
 function database() {
   const db = new DatabaseSync(":memory:");
@@ -46,6 +46,24 @@ test("feedback analytics requires opt-in and never duplicates an event on replay
     const events = exportStyleHistory(db, "alice").productEvents;
     assert.deepEqual(events.map(({ name }) => name).sort(), ["outfit_swapped", "wear_feedback_recorded"]);
     assert.ok(events.every(({ metadata }) => JSON.stringify(metadata) === "{}"));
+  } finally {
+    db.close();
+  }
+});
+
+test("analytics retention removes expired events without removing wear history", () => {
+  const db = database();
+  try {
+    recordStyleFeedback(db, "alice", feedback());
+    const now = Date.now();
+    const insert = db.prepare("INSERT INTO product_events VALUES(?,'alice','wear_feedback_recorded','{}',?)");
+    insert.run("expired", now - (ANALYTICS_RETENTION_DAYS + 1) * 86_400_000);
+    insert.run("fresh", now);
+    assert.equal(pruneProductEvents(db, now), 1);
+    const history = exportStyleHistory(db, "alice");
+    assert.equal(history.productEvents.length, 1);
+    assert.equal(history.productEvents[0].createdAt, new Date(now).toISOString());
+    assert.equal(history.feedback.length, 1);
   } finally {
     db.close();
   }

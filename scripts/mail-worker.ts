@@ -12,6 +12,8 @@ import {
 } from "../src/server/mailOutbox";
 import { assertMailConfigured } from "../src/server/mail";
 import { runPhysicalCleanup } from "../src/server/physicalCleanup";
+import { pruneProductEvents } from "../src/server/productAnalytics";
+import { runWriteTransaction } from "../src/server/writeTransaction";
 
 /**
  * Supervised account-mail worker. A separate process from the web app and from
@@ -107,11 +109,22 @@ async function ledgerTick(progress: () => void): Promise<void> {
  */
 const CLEANUP_TICK_MS = 60_000;
 let lastCleanupTick = 0;
+let lastAnalyticsSweep = 0;
 async function cleanupTick(progress: () => void): Promise<void> {
   if (shutdown.signal.aborted || Date.now() - lastCleanupTick < CLEANUP_TICK_MS) return;
   lastCleanupTick = Date.now();
   progress();
   await runPhysicalCleanup({ budgetMs: 4_000 });
+  if (Date.now() - lastAnalyticsSweep >= 60 * 60_000) {
+    lastAnalyticsSweep = Date.now();
+    try {
+      const removed = await runWriteTransaction((db) => pruneProductEvents(db));
+      if (removed === 1000) lastAnalyticsSweep = 0;
+    } catch {
+      lastAnalyticsSweep = 0;
+      console.warn("Usage-event retention sweep delayed.");
+    }
+  }
   progress();
 }
 

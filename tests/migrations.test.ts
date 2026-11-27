@@ -50,4 +50,22 @@ test("separate cold-start processes safely share account migrations", async () =
         .get(table),
     );
   db.close();
+
+  // Match the schema before the indoor comfort and retention additions,
+  // while keeping the migration markers from the running release.
+  const older = new DatabaseSync(path.join(directory, "app.db"));
+  older.exec(`
+    ALTER TABLE style_feedback DROP COLUMN indoor_ac;
+    DROP INDEX product_events_retention_idx;
+  `);
+  older.close();
+  const upgraded = await Promise.all([run(), run()]);
+  for (const result of upgraded) assert.equal(result.code, 0, result.output);
+  const current = new DatabaseSync(path.join(directory, "app.db"));
+  try {
+    assert.ok(current.prepare("SELECT name FROM pragma_table_info('style_feedback') WHERE name='indoor_ac'").get());
+    assert.ok(current.prepare("SELECT name FROM pragma_index_list('product_events') WHERE name='product_events_retention_idx'").get());
+  } finally {
+    current.close();
+  }
 });

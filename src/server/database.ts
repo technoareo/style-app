@@ -510,6 +510,8 @@ CREATE TABLE IF NOT EXISTS product_events (
 );
 CREATE INDEX IF NOT EXISTS product_events_user_created_idx
   ON product_events(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS product_events_retention_idx
+  ON product_events(created_at);
 `);
   const feedbackColumns = db.prepare("PRAGMA table_info(style_feedback)").all() as Array<{ name: string }>;
   if (!feedbackColumns.some((column) => column.name === "request_id"))
@@ -851,6 +853,7 @@ export function applicationMigrationApplied(db: DatabaseSync): boolean {
       tablePresent("style_feedback") &&
       ["request_id", "local_date", "indoor_ac"].every((column) => columnExists(db, "style_feedback", column)) &&
       tablePresent("product_events") &&
+      Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='product_events_retention_idx'").get()) &&
       ["started_at", "finished_at", "refunded", "failure_kind", "usage_day"].every((c) =>
         columnExists(db, "analysis_jobs", c),
       ) &&

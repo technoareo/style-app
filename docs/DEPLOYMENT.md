@@ -12,6 +12,8 @@ The domain must point to that server and allow inbound ports 80 and 443. Only th
 
 ## Configuration and first start
 
+Before enforcing Closet-only saved-look links on an existing deployment, run the read-only inventory against a consistent backup copy of `app.db`. From a source checkout, run `npx tsx scripts/audit-saved-look-links.ts /path/to/backup/app.db`. The report contains only counts. It uses the same exact-match criteria as the Plan editor and counts ambiguous matches separately from missing matches. It exits with an error if any wardrobe could not be read, so a partial inventory cannot be mistaken for a clean one. A unique match is a repair suggestion and requires confirmation in Plan.
+
 Create an untracked `.env.production` containing:
 
 ```dotenv

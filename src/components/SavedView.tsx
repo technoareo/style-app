@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { OCCASIONS } from "../domain/analysis";
+import { matchingClosetItems } from "../domain/lookRepair";
 import { categorySlot } from "../domain/outfit";
 import type { Garment, SavedLook } from "../domain/types";
 import { Dialog } from "./Dialog";
@@ -129,10 +130,7 @@ function LookEditor({ look, wardrobe, onClose, onSave }: {
       {!!unresolved.length && <fieldset>
         <legend>Pieces to review</legend>
         {unresolved.map((snapshot) => {
-          const matches = wardrobe.filter((item) =>
-            item.name === snapshot.name && item.category === snapshot.category &&
-            item.color === snapshot.color && item.brand === snapshot.brand &&
-            item.size === snapshot.size && item.image === snapshot.image);
+          const matches = matchingClosetItems(snapshot, wardrobe);
           const match = matches.length === 1 ? matches[0] : undefined;
           const resolve = (replacement?: string) => {
             setSelected((previous) => previous.flatMap((id) =>

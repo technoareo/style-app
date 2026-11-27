@@ -81,6 +81,20 @@ test("an older client's Closet removal prunes saved references and preserves sha
   assert.deepEqual(saveWardrobe(user, original), { revision: 1 });
 
   const olderClient = { ...original, revision: 1, wardrobe: [retained] };
+  const db = getDatabase();
+  const readBytes = (id: string) => db.prepare("SELECT data FROM photo_assets WHERE id=?").get(id);
+  const exclusiveBefore = readBytes(exclusive);
+  assert.ok(exclusiveBefore);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    assert.equal(saveWardrobe(user, olderClient).revision, 2);
+    assert.equal(readBytes(exclusive), undefined);
+  } finally {
+    db.exec("ROLLBACK");
+  }
+  assert.deepEqual(readBytes(exclusive), exclusiveBefore, "rollback restores SQLite photo bytes");
+  assert.equal(storedRow(user)?.revision, 1);
+
   const result = saveWardrobe(user, olderClient);
   assert.deepEqual(result, { revision: 2, looks: [{ ...mixedLook, items: [retained] }] });
   assert.equal(photoExists(exclusive), false);
@@ -89,6 +103,18 @@ test("an older client's Closet removal prunes saved references and preserves sha
   assert.throws(() => saveWardrobe(user, { ...olderClient, name: "Stale change" }), rejectsWith(400));
   const stored = readWardrobe(user, "Test wardrobe").wardrobe;
   assert.deepEqual(stored.looks, result.looks);
+
+  const otherDevice = { ...stored, name: "Other device edit" };
+  assert.deepEqual(saveWardrobe(user, otherDevice), { revision: 3 });
+  // Omit the already reclaimed original so the replay still has entirely
+  // valid photo IDs, and can exercise the revision conflict itself.
+  const replayItem = { ...deleted, sourcePhoto: undefined };
+  const validPhotoReplay = {
+    ...olderClient,
+    looks: [{ ...mixedLook, items: [replayItem, retained] }, { ...emptyLook, items: [replayItem] }],
+  };
+  assert.throws(() => saveWardrobe(user, validPhotoReplay), rejectsWith(409));
+  assert.equal(readWardrobe(user, "Test wardrobe").wardrobe.name, otherDevice.name);
 });
 
 test("an ordinary read takes neither the write gate nor the SQLite write lock, and a missing wardrobe stays revision 0 without a row", async () => {

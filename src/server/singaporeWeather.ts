@@ -50,6 +50,14 @@ async function readFeed(endpoint: string) {
     signal: AbortSignal.timeout(4000),
     redirect: "error",
   });
+  if (response.status === 429) {
+    const now = Date.now();
+    const header = response.headers.get("Retry-After")?.trim() ?? "";
+    const delay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now;
+    const wait = Number.isFinite(delay) ? Math.min(15 * 60_000, Math.max(60_000, delay)) : 60_000;
+    if (retryAfter <= now) console.warn("Singapore weather provider rate limit reached.");
+    retryAfter = Math.max(retryAfter, now + wait);
+  }
   if (!response.ok) throw new Error("Weather provider unavailable.");
   return response.json() as Promise<unknown>;
 }
@@ -64,11 +72,12 @@ export function loadSingaporeWeather(): Promise<Weather> {
     const now = Date.now();
     const value = parseSingaporeWeather(temperature, forecast, now);
     const forecastEnd = value.forecastEndsAt ? Date.parse(value.forecastEndsAt) : Infinity;
-    cache = { value, until: Math.min(now + 5 * 60_000, forecastEnd, Date.parse(value.observedAt) + 30 * 60_000) };
+    const refreshAt = value.forecast ? now + 5 * 60_000 : Math.max(now + 30_000, retryAfter);
+    cache = { value, until: Math.min(refreshAt, forecastEnd, Date.parse(value.observedAt) + 30 * 60_000) };
     return value;
   }).catch((error: unknown) => {
     // Briefly share the failure as well as successes across callers.
-    retryAfter = Date.now() + 30_000;
+    retryAfter = Math.max(retryAfter, Date.now() + 30_000);
     throw error;
   }).finally(() => { pending = undefined; });
   return pending;

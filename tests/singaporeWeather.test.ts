@@ -46,7 +46,11 @@ test("weather chooses the freshest central reading and omits invalid forecast wi
 });
 
 test("concurrent weather requests share one fetch per feed and back off after failure", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  t.mock.timers.enable({ apis: ["Date"], now });
+  let rateLimited = false;
+  const fetch = t.mock.method(globalThis, "fetch", async () => rateLimited
+    ? new Response(null, { status: 429, headers: { "Retry-After": "120" } })
+    : new Response(null, { status: 503 }));
   await Promise.all([
     assert.rejects(loadSingaporeWeather(), /provider unavailable/),
     assert.rejects(loadSingaporeWeather(), /provider unavailable/),
@@ -54,4 +58,15 @@ test("concurrent weather requests share one fetch per feed and back off after fa
   assert.equal(fetch.mock.callCount(), 2);
   await assert.rejects(loadSingaporeWeather(), /provider unavailable/);
   assert.equal(fetch.mock.callCount(), 2);
+  t.mock.timers.tick(30_000);
+  rateLimited = true;
+  await assert.rejects(loadSingaporeWeather(), /provider unavailable/);
+  assert.equal(fetch.mock.callCount(), 4);
+  t.mock.timers.tick(119_000);
+  await assert.rejects(loadSingaporeWeather(), /provider unavailable/);
+  assert.equal(fetch.mock.callCount(), 4);
+  t.mock.timers.tick(1_000);
+  rateLimited = false;
+  await assert.rejects(loadSingaporeWeather(), /provider unavailable/);
+  assert.equal(fetch.mock.callCount(), 6);
 });

@@ -4,12 +4,13 @@ import type { DatabaseSync } from "node:sqlite";
 const PURPOSE = "product-analytics";
 const POLICY_VERSION = "1";
 export const ANALYTICS_RETENTION_DAYS = 395;
+export const ANALYTICS_PRUNE_BATCH = 250;
 
 export function pruneProductEvents(db: DatabaseSync, now = Date.now()): number {
   const cutoff = now - ANALYTICS_RETENTION_DAYS * 86_400_000;
   const result = db.prepare(`DELETE FROM product_events WHERE id IN (
-    SELECT id FROM product_events WHERE created_at < ? ORDER BY created_at LIMIT 1000
-  )`).run(cutoff);
+    SELECT id FROM product_events WHERE created_at < ? ORDER BY created_at LIMIT ?
+  )`).run(cutoff, ANALYTICS_PRUNE_BATCH);
   return Number(result.changes);
 }
 

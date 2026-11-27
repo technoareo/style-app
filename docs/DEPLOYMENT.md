@@ -24,6 +24,7 @@ VISION_MODEL=qwen3-vl:4b-instruct
 STYLE_CAPTURE_V2_ENABLED=false
 STYLE_PWA_CACHE_ENABLED=true
 STYLE_LIVE_WEATHER_ENABLED=true
+STYLE_WEAR_FEEDBACK_ENABLED=true
 ```
 
 These are examples, not functioning credentials. Generate the secret privately and retain it in your password manager. Configure a real verified mail sender; test verification and recovery delivery to independent email providers. The public application refuses to initialize accounts without an HTTPS origin, an authentication secret and mail configuration. Its public mode is forced on in Compose.
@@ -43,6 +44,8 @@ worker still caches only the manifest and icon; authenticated HTML, API data and
 photos are never cached.
 
 `STYLE_LIVE_WEATHER_ENABLED` defaults to `true`. Set it to `false` and recreate the app service to pause requests to the Singapore weather provider. The API stops fetching immediately on the new process, and Today hides the weather button when it next loads. Users can still set a temperature manually and generate outfits.
+
+`STYLE_WEAR_FEEDBACK_ENABLED` defaults to `true`. Set it to `false` and recreate the app service to pause new wear, swap, and skip feedback. Today hides those controls when it next loads. Users can still generate and save outfits, change combinations, and read or export previously recorded history.
 
 Build 2 schema migration `038-capture-foundation` creates `extraction_jobs`,
 `field_edits` and `consents`. Existing wardrobe JSON is backed up byte-for-byte

@@ -233,6 +233,18 @@ test("a partial wardrobe lists the pieces still needed", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Add clothes", exact: true })).toBeVisible();
 });
 
+test("paused wear feedback leaves outfit planning available", async ({ page }) => {
+  await page.route("**/api/runtime-config", (route) =>
+    route.fulfill({ json: { features: { wearFeedback: false, liveWeather: true, pwaCache: true } } }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  await expect(page.getByRole("button", { name: "Use central Singapore weather" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "I wore this" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Another combination" })).toBeEnabled();
+  await page.getByRole("button", { name: "Save look", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Saved to Plan" })).toBeVisible();
+});
+
 test("Singapore weather switch leaves manual temperature available", async ({ page }) => {
   await page.route("**/api/runtime-config", (route) =>
     route.fulfill({ json: { features: { liveWeather: false, pwaCache: true } } }));

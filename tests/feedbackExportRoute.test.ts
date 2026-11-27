@@ -74,11 +74,32 @@ test("the authenticated export uses the session account, even if another account
     }),
   }));
   assert.equal(submitted.status, 201);
-  const exported = await GET(new NextRequest(new URL("/api/feedback/export", origin), {
-    headers: { cookie: alice.cookie },
-  }));
-  assert.equal(exported.status, 200);
-  assert.deepEqual((await exported.json()).feedback, [await submitted.json()]);
+  const previous = process.env.STYLE_WEAR_FEEDBACK_ENABLED;
+  process.env.STYLE_WEAR_FEEDBACK_ENABLED = "false";
+  try {
+    const paused = await POST(new NextRequest(new URL("/api/feedback", origin), {
+      method: "POST",
+      headers: { cookie: alice.cookie, origin, "X-Style-Account": alice.id },
+      body: JSON.stringify({
+        requestId: randomUUID(), decision: "wore", itemIds: ["top"],
+        localDate: "2026-11-26", occasion: "work", temperature: 24,
+      }),
+    }));
+    assert.equal(paused.status, 503);
+    const existing = await getInsights(new NextRequest(new URL("/api/feedback", origin), {
+      headers: { cookie: alice.cookie },
+    }));
+    assert.equal(existing.status, 200);
+    assert.equal((await existing.json()).outfitsWorn, 1);
+    const exported = await GET(new NextRequest(new URL("/api/feedback/export", origin), {
+      headers: { cookie: alice.cookie },
+    }));
+    assert.equal(exported.status, 200);
+    assert.deepEqual((await exported.json()).feedback, [await submitted.json()]);
+  } finally {
+    if (previous === undefined) delete process.env.STYLE_WEAR_FEEDBACK_ENABLED;
+    else process.env.STYLE_WEAR_FEEDBACK_ENABLED = previous;
+  }
 
   const other = new URL("/api/feedback/export", origin);
   other.searchParams.set("userId", alice.id);

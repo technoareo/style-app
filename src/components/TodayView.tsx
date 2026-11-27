@@ -77,6 +77,7 @@ export function TodayView({
   }>();
   const [weatherBusy, setWeatherBusy] = useState(false);
   const [liveWeatherEnabled, setLiveWeatherEnabled] = useState(false);
+  const [wearFeedbackEnabled, setWearFeedbackEnabled] = useState(false);
   const [weatherError, setWeatherError] = useState("");
   const weatherRequest = useRef<AbortController | null>(null);
   useEffect(() => () => weatherRequest.current?.abort(), []);
@@ -87,7 +88,10 @@ export function TodayView({
         const response = await fetch("/api/runtime-config", { cache: "no-store", signal: request.signal });
         if (!response.ok) return;
         const config = await response.json();
-        if (!request.signal.aborted) setLiveWeatherEnabled(config.features?.liveWeather === true);
+        if (!request.signal.aborted) {
+          setLiveWeatherEnabled(config.features?.liveWeather === true);
+          setWearFeedbackEnabled(config.features?.wearFeedback === true);
+        }
       } catch {
         // Manual temperature stays available if runtime configuration is unavailable.
       }
@@ -293,7 +297,7 @@ export function TodayView({
               </button>
             )}
           </div>
-          {result.complete && <div className="daily-feedback" aria-label="Tell us about this look">
+          {result.complete && wearFeedbackEnabled && <div className="daily-feedback" aria-label="Tell us about this look">
             <p>{feedback === "wore" ? "Added to your rotation." : feedback === "swap" ? "Swapped—and we saved why." : feedback === "skip" ? "Noted for next time." : "What did you decide?"}</p>
             <div className="feedback-day" role="group" aria-label="Day worn">
               <button type="button" aria-pressed={logDay === "today"} onClick={() => setLogDay("today")}>Today</button>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { account, errorResponse, privateHeaders, readJson } from "../../../server/access";
+import { account, errorResponse, privateHeaders, readJson, RequestError } from "../../../server/access";
+import { publicFeatureFlags } from "../../../server/featureFlags";
 import { readStyleInsights, recordStyleFeedback } from "../../../server/styleFeedback";
 import { runWriteTransaction } from "../../../server/writeTransaction";
 
@@ -14,6 +15,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!publicFeatureFlags().wearFeedback) {
+      throw new RequestError(503, "Wear feedback is temporarily paused.");
+    }
     const user = await account(req, true);
     const body = await readJson(req, 8_000);
     const feedback = await runWriteTransaction((db) => recordStyleFeedback(db, user.id, body));

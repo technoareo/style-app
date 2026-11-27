@@ -1,4 +1,5 @@
-const CACHE = "style-studio-shell-v1";
+const CACHE_PREFIX = "style-studio-";
+const CACHE = `${CACHE_PREFIX}shell-v2`;
 const SAFE_SHELL_ASSETS = ["/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -9,10 +10,10 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
-    ),
+      Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+        .map((key) => caches.delete(key))),
+    ).then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
@@ -24,6 +25,6 @@ self.addEventListener("fetch", (event) => {
   ) return;
 
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request)),
+    caches.match(event.request, { cacheName: CACHE }).then((cached) => cached || fetch(event.request)),
   );
 });

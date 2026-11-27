@@ -11,7 +11,14 @@ export function PwaRegistrar() {
         const config = (await response.json()) as { features?: { pwaCache?: boolean } };
         if (config.features?.pwaCache !== true) {
           const registrations = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(registrations.map((registration) => registration.unregister()));
+          const scope = new URL("/", window.location.origin).href;
+          const script = new URL("/sw.js", scope).href;
+          await Promise.all(registrations.filter((registration) => {
+            if (registration.scope !== scope) return false;
+            const workers = [registration.installing, registration.waiting, registration.active]
+              .filter((worker): worker is ServiceWorker => worker !== null);
+            return workers.length > 0 && workers.every((worker) => worker.scriptURL === script);
+          }).map((registration) => registration.unregister()));
           if ("caches" in window) {
             const keys = await caches.keys();
             await Promise.all(

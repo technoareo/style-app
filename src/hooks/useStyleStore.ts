@@ -269,14 +269,16 @@ export function useStyleStore(user: { id: string; name: string }) {
     try {
       if (file.size > 150_000_000) throw new Error("Backup is too large.");
       const data = backupSchema.parse(JSON.parse(await file.text()));
-      const items = data.wardrobe.map((g) => ({
-        ...g,
-        id: crypto.randomUUID(),
-      }));
+      const closetIds = new Map<string, string>();
+      const items = data.wardrobe.map((garment) => {
+        const id = crypto.randomUUID();
+        closetIds.set(garment.id, id);
+        return { ...garment, id };
+      });
       const looks = data.looks.map((l) => ({
         ...l,
         id: crypto.randomUUID(),
-        items: l.items.map((g) => ({ ...g, id: crypto.randomUUID() })),
+        items: l.items.map((g) => ({ ...g, id: closetIds.get(g.id) ?? crypto.randomUUID() })),
       }));
       const merged = backupSchema.parse({
         ...latest.current,

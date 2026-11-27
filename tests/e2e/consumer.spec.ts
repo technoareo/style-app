@@ -13,6 +13,7 @@ test("a custom saved look can be created, edited, and kept in sync with removed 
   await create.getByRole("checkbox", { name: "Straight-leg denim" }).check();
   await create.getByRole("button", { name: "Save look" }).click();
   const look = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Office rotation" }) });
+  await expect(look.getByText("Incomplete look.")).toBeVisible();
   await look.getByRole("button", { name: "Edit look" }).click();
   const edit = page.getByRole("dialog", { name: "Edit saved look" });
   await expect(edit.getByRole("checkbox", { name: "Everyday tee" })).toBeChecked();
@@ -20,6 +21,7 @@ test("a custom saved look can be created, edited, and kept in sync with removed 
   await edit.getByRole("checkbox", { name: "Leather loafers" }).check();
   await edit.getByRole("button", { name: "Save look" }).click();
   await expect(look.getByText("Leather loafers")).toBeVisible();
+  await expect(look.getByText("Incomplete look.")).toHaveCount(0);
   await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
   await page.reload();
   await page.getByRole("complementary", { name: "Main navigation" })
@@ -35,6 +37,7 @@ test("a custom saved look can be created, edited, and kept in sync with removed 
   await page.getByRole("button", { name: "Plan", exact: true }).click();
   await expect(look.getByText("Leather loafers")).toHaveCount(0);
   await expect(look.getByText("Everyday tee")).toBeVisible();
+  await expect(look.getByText("Incomplete look.")).toBeVisible();
   await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
 });
 
@@ -101,6 +104,8 @@ test("backup merges into the signed-in account and invalid backup preserves data
   await page
     .getByRole("button", { name: "Explore a clearly labeled sample wardrobe" })
     .click();
+  await page.getByRole("button", { name: "Save look", exact: true }).click();
+  await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export backup" }).click();
   const download = await downloadPromise;
@@ -116,6 +121,15 @@ test("backup merges into the signed-in account and invalid backup preserves data
     .getByRole("button", { name: "Closet", exact: true })
     .click();
   await expect(page.getByText("Everyday tee", { exact: true })).toHaveCount(2);
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Edit look", exact: true })).toHaveCount(2);
+  await expect(page.getByText("Incomplete look.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit look", exact: true }).first().click();
+  await expect(page.getByRole("dialog")
+    .getByRole("checkbox", { name: "Everyday tee", exact: true, checked: true })).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.getByRole("complementary", { name: "Main navigation" })
+    .getByRole("button", { name: "Closet", exact: true }).click();
   await page.getByLabel("Restore backup", { exact: true }).setInputFiles({
     name: "invalid.json",
     mimeType: "application/json",

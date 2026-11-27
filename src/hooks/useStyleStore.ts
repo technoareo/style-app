@@ -265,10 +265,9 @@ export function useStyleStore(user: { id: string; name: string }) {
       notify(e instanceof Error ? e.message : "Backup could not be exported.");
     }
   };
-  const importBackup = async (file: File) => {
+  const [backupReview, setBackupReview] = useState<ReturnType<typeof backupSchema.parse> | null>(null);
+  const mergeBackup = (data: ReturnType<typeof backupSchema.parse>) => {
     try {
-      if (file.size > 150_000_000) throw new Error("Backup is too large.");
-      const data = backupSchema.parse(JSON.parse(await file.text()));
       const closetIds = new Map<string, string>();
       const items = data.wardrobe.map((garment) => {
         const id = crypto.randomUUID();
@@ -286,11 +285,24 @@ export function useStyleStore(user: { id: string; name: string }) {
         looks: [...looks, ...latest.current.looks],
       });
       change((s) => ({ ...s, ...merged }));
+      setBackupReview(null);
       notify("Backup items added to your account. Saving…");
     } catch {
       notify(
         "Could not restore this backup. Your current wardrobe is unchanged.",
       );
+    }
+  };
+  const importBackup = async (file: File) => {
+    try {
+      if (file.size > 150_000_000) throw new Error("Backup is too large.");
+      const data = backupSchema.parse(JSON.parse(await file.text()));
+      const ids = new Set(data.wardrobe.map(({ id }) => id));
+      if (data.looks.some((look) => look.items.some((item) => !ids.has(item.id)))) {
+        setBackupReview(data);
+      } else mergeBackup(data);
+    } catch {
+      notify("Could not restore this backup. Your current wardrobe is unchanged.");
     }
   };
   return {
@@ -316,6 +328,9 @@ export function useStyleStore(user: { id: string; name: string }) {
     loadSample,
     exportBackup,
     importBackup,
+    backupReview,
+    mergeBackup,
+    cancelBackupReview: () => setBackupReview(null),
     signOut: () => authClient.signOut(),
     retrySave: () => {
       failed.current = false;

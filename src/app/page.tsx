@@ -12,6 +12,7 @@ import { WardrobeView } from "../components/WardrobeView";
 import { LaunchInfoLinks } from "../components/LaunchInfoLinks";
 import { UploadDialog } from "../components/UploadDialog";
 import { AnalysisBanner } from "../components/AnalysisBanner";
+import { BackupLookReview } from "../components/BackupLookReview";
 import { useAnalysisJobs } from "../hooks/useAnalysisJobs";
 import { buildLook, type StyleContext } from "../domain/outfit";
 import type { Garment } from "../domain/types";
@@ -249,6 +250,11 @@ function WardrobeApp({
           onClose={() => setProfileOpen(false)}
         />
       )}
+      {store.backupReview && <BackupLookReview
+        backup={store.backupReview}
+        onClose={store.cancelBackupReview}
+        onRestore={store.mergeBackup}
+      />}
       {uploadOpen && (
         <UploadDialog
           accountId={user.id}

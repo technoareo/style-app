@@ -1,6 +1,6 @@
 import { test, expect } from "./accounts";
 
-test("older saved looks offer explicit repair and leave ambiguous pieces for review", async ({ page }) => {
+test("older backups require review before importing unlinked saved pieces", async ({ page }) => {
   await page.goto("/");
   const item = (id: string, name: string, category: string) => ({
     id, name, category, color: "Navy", brand: "", size: "", image: "👕", available: true, reviewed: true,
@@ -22,24 +22,25 @@ test("older saved looks offer explicit repair and leave ambiguous pieces for rev
       }],
     })),
   });
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
-  await expect(page.getByText("Incomplete look.")).toBeVisible();
-  await page.getByRole("button", { name: "Edit look" }).click();
-  const dialog = page.getByRole("dialog", { name: "Edit saved look" });
-  const save = dialog.getByRole("button", { name: "Save look" });
-  await expect(save).toBeDisabled();
-  await expect(dialog.getByRole("button", { name: "Use Closet match for Evening bag" })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Use Closet match for Blue tee" }).click();
-  await expect(save).toBeDisabled();
-  await dialog.getByRole("button", { name: "Leave out Evening bag" }).click();
-  await save.click();
-  await expect(page.getByText("Incomplete look.")).toHaveCount(0);
+  const dialog = page.getByRole("dialog", { name: "Review saved looks before restoring" });
+  const before = await page.request.get("/api/wardrobe");
+  expect((await before.json()).wardrobe).toEqual([]);
+  const next = dialog.getByRole("button", { name: "Next piece" });
+  await expect(next).toBeDisabled();
+  await dialog.getByRole("combobox").selectOption({ label: "Blue tee · Tops · exact match" });
+  await next.click();
+  await expect(dialog.getByRole("option", { name: /exact match/ })).toHaveCount(0);
+  const restore = dialog.getByRole("button", { name: "Restore reviewed backup" });
+  await expect(restore).toBeDisabled();
+  await dialog.getByRole("combobox").selectOption({ label: "Leave this piece out" });
+  await restore.click();
   await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Plan", exact: true }).click();
   const look = page.getByRole("article").filter({ hasText: "Older look" });
   await expect(look.getByText("Blue tee")).toBeVisible();
   await expect(look.getByText("Evening bag")).toHaveCount(0);
+  await expect(look.getByText("Incomplete look.")).toHaveCount(0);
 });
 
 test("a custom saved look can be created, edited, and kept in sync with removed Closet items", async ({ page }) => {

@@ -79,7 +79,7 @@ test("timeout and cut-short messages ask for one clearly visible item, and keep 
 test("the account dialog no longer says backups are blanket-unencrypted, and does not imply every backup is encrypted, off-server or restore-tested", () => {
   const dialog = text("src/components/AccountDialog.tsx");
   assert.doesNotMatch(dialog, /Backups are not encrypted by the app itself/i, "the stale blanket statement is gone");
-  assert.match(dialog, /Deleting your account immediately removes your sign-in, wardrobe, saved looks, photos and any emails still waiting to be sent from the live service\./);
+  assert.match(dialog, /Deleting your account immediately removes your sign-in, wardrobe, saved looks, photos, wear history and any emails still waiting to be sent from the live service\./);
   assert.match(dialog, /server backups made before you deleted, which are kept for up to 7 days by default/);
   assert.match(dialog, /The operator can create encrypted backup packages, and plain local backups may also exist; we do not promise that every backup is encrypted, stored away from the server or tested by restoring it\./);
   assert.match(dialog, /It is not a secure wipe of the server's storage|It is not a secure wipe of the server&apos;s storage/);

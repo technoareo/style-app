@@ -68,28 +68,48 @@ export function TodayView({
   const [feedbackError, setFeedbackError] = useState("");
   const [reasonOpen, setReasonOpen] = useState<"swap" | "skip" | "">("");
   const [logDay, setLogDay] = useState<"today" | "yesterday">("today");
-  const [weather, setWeather] = useState<ReturnType<typeof parseSingaporeWeather> & { forecastDeadline: number }>();
+  const [weather, setWeather] = useState<ReturnType<typeof parseSingaporeWeather> & {
+    receivedAt: number;
+    receivedTick: number;
+    forecastLifetime: number;
+    observationLifetime: number;
+    observationStale: boolean;
+  }>();
   const [weatherBusy, setWeatherBusy] = useState(false);
   const [weatherError, setWeatherError] = useState("");
   const weatherRequest = useRef<AbortController | null>(null);
   useEffect(() => () => weatherRequest.current?.abort(), []);
-  const forecastDeadline = weather?.forecastDeadline;
   useEffect(() => {
-    if (forecastDeadline === undefined) return;
-    const expire = () => {
-      if (performance.now() < forecastDeadline) return;
-      setWeather((current) => current?.forecastDeadline === forecastDeadline
-        ? { ...current, forecast: null, forecastEndsAt: null } : current);
+    if (!weather) return;
+    let timer: number | undefined;
+    const checkFreshness = () => {
+      window.clearTimeout(timer);
+      // The monotonic clock may pause in sleep. Wall-clock changes can only
+      // shorten the lifetime, since the base lifetime comes from server time.
+      const elapsed = Math.max(Date.now() - weather.receivedAt, performance.now() - weather.receivedTick);
+      const forecastExpires = weather.forecast ? weather.forecastLifetime : Infinity;
+      const observationExpires = weather.observationStale ? Infinity : weather.observationLifetime;
+      if (elapsed >= Math.min(forecastExpires, observationExpires)) {
+        setWeather((current) => current === weather ? {
+          ...weather,
+          forecast: elapsed >= forecastExpires ? null : weather.forecast,
+          forecastEndsAt: elapsed >= forecastExpires ? null : weather.forecastEndsAt,
+          observationStale: weather.observationStale || elapsed >= observationExpires,
+        } : current);
+        return;
+      }
+      const delay = Math.min(forecastExpires, observationExpires) - elapsed;
+      if (Number.isFinite(delay)) timer = window.setTimeout(checkFreshness, Math.ceil(delay));
     };
-    const timer = window.setTimeout(expire, Math.max(0, Math.ceil(forecastDeadline - performance.now())));
-    document.addEventListener("visibilitychange", expire);
-    window.addEventListener("pageshow", expire);
+    checkFreshness();
+    document.addEventListener("visibilitychange", checkFreshness);
+    window.addEventListener("pageshow", checkFreshness);
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", expire);
-      window.removeEventListener("pageshow", expire);
+      document.removeEventListener("visibilitychange", checkFreshness);
+      window.removeEventListener("pageshow", checkFreshness);
     };
-  }, [forecastDeadline]);
+  }, [weather]);
   const today = new Date().toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
@@ -164,11 +184,16 @@ export function TodayView({
       if (request.signal.aborted) return;
       const remaining = Date.parse(current.forecastEndsAt ?? "") - current.servedAt;
       const usable = Number.isFinite(remaining) && remaining > 0 && remaining <= 2 * 60 * 60_000;
+      const observationLifetime = Date.parse(current.observedAt) + 60 * 60_000 - current.servedAt;
       setWeather({
         ...current,
         forecast: usable ? current.forecast : null,
         forecastEndsAt: usable ? current.forecastEndsAt : null,
-        forecastDeadline: performance.now() + (usable ? remaining : 0),
+        receivedAt: Date.now(),
+        receivedTick: performance.now(),
+        forecastLifetime: usable ? remaining : 0,
+        observationLifetime,
+        observationStale: !Number.isFinite(observationLifetime) || observationLifetime <= 0,
       });
       onContext((previous) => ({ ...previous, temperature: current.temperature }));
     } catch {
@@ -403,6 +428,7 @@ export function TodayView({
               <p>{weather.temperature}°C at Scotts Road, observed at {singaporeTime(weather.observedAt)} SGT
                 {weather.forecast && weather.forecastEndsAt && <> · City 2-hour outlook: {weather.forecast} until {singaporeTime(weather.forecastEndsAt)} SGT</>}
               </p>
+              {weather.observationStale && <p>Temperature reading is over an hour old. Refresh or enter a temperature.</p>}
               <p>Air Temperature across Singapore and 2-hour Weather Forecast from NEA via data.gov.sg,
                 accessed {new Date(weather.accessedAt).toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" })}.
                 {" "}<a href="https://data.gov.sg/open-data-licence">Singapore Open Data Licence</a>.

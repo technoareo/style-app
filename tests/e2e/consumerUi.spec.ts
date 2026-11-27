@@ -222,7 +222,7 @@ test("Singapore weather applies an observation and allows manual fallback", asyn
     ? route.fulfill({ status: 503, json: { error: "Weather unavailable." } })
     : route.fulfill({ json: {
       temperature: 29,
-      observedAt: "2026-11-27T09:25:00+08:00",
+      observedAt: "2026-11-27T10:40:00+08:00",
       forecast: "Showers",
       forecastEndsAt: "2026-11-27T11:00:00+08:00",
       accessedAt: "2026-11-27T09:30:00+08:00",
@@ -240,6 +240,14 @@ test("Singapore weather applies an observation and allows manual fallback", asyn
   await expect(temperature).toHaveValue("29");
   await weather.click();
   await expect(page.getByText(/City 2-hour outlook: Showers/)).toBeVisible();
+  await expect(page.getByText(/Temperature reading is over an hour old/)).toHaveCount(0);
+  // Changing wall time alone simulates a browser whose performance clock
+  // stopped while the phone was asleep.
+  const wallTime = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(wallTime + 61 * 60_000);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText(/City 2-hour outlook: Showers/)).toHaveCount(0);
+  await expect(page.getByText(/Temperature reading is over an hour old/)).toBeVisible();
   fail = true;
   await weather.click();
   await expect(page.getByText(/Live weather is unavailable/)).toBeVisible();

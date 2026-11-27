@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     if (!publicFeatureFlags().wearFeedback) {
-      throw new RequestError(503, "Wear feedback is temporarily paused.");
+      throw new RequestError(503, "Wear logging is temporarily paused.", { code: "wear_feedback_paused" });
     }
     const user = await account(req, true);
     const body = await readJson(req, 8_000);

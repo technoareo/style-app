@@ -3,6 +3,7 @@ import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from 
 import type { FeedbackDecision, FeedbackReason } from "../domain/feedback";
 import type { Garment } from "../domain/types";
 import type { parseSingaporeWeather } from "../server/singaporeWeather";
+import { ApiError } from "../data/serverRepository";
 import {
   buildLook,
   seasonTemperatureWarning,
@@ -177,8 +178,14 @@ export function TodayView({
       setResponses((previous) => ({ ...previous, [feedbackKey]: decision }));
       setReasonOpen("");
       if (decision === "swap" && alternatives.length) choose(alternatives[0].offset);
-    } catch {
-      setFeedbackError("That decision was not saved. Please try again.");
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === "wear_feedback_paused") {
+        setWearFeedbackEnabled(false);
+        setReasonOpen("");
+        setFeedbackError(failure.message);
+      } else {
+        setFeedbackError("That decision was not saved. Please try again.");
+      }
     } finally {
       submittingFeedback.current = false;
       setFeedbackBusy(false);
@@ -308,12 +315,12 @@ export function TodayView({
               <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => setReasonOpen("swap")}><Shuffle size={16}/> Swap it</button>
               <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => setReasonOpen("skip")}><ThumbsDown size={16}/> Not today</button>
             </div>
-            {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}
             {reasonOpen && <div className="feedback-reasons" role="group" aria-label="Why did you choose that?">
               <span>What felt off?</span>
               {(["weather","occasion","comfort","colour","repeat","unavailable","other"] as FeedbackReason[]).map((reason) => <button key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>{reason === "repeat" ? "Too repetitive" : reason[0].toUpperCase() + reason.slice(1)}</button>)}
             </div>}
           </div>}
+          {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}
 
           {!result.complete && (
             <div className="onboarding">

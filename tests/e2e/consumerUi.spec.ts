@@ -245,6 +245,26 @@ test("paused wear feedback leaves outfit planning available", async ({ page }) =
   await expect(page.getByRole("button", { name: "Saved to Plan" })).toBeVisible();
 });
 
+test("a stale Today screen explains why yesterday's wear log was refused", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/api/feedback", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    requests += 1;
+    return route.fulfill({
+      status: 503,
+      json: { error: "Wear logging is temporarily paused.", code: "wear_feedback_paused" },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  await page.getByRole("group", { name: "Day worn" }).getByRole("button", { name: "Yesterday" }).click();
+  await page.getByRole("button", { name: "I wore this" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Wear logging is temporarily paused." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "I wore this" })).toHaveCount(0);
+  await expect(page.getByText("Added to your rotation.")).toHaveCount(0);
+  expect(requests).toBe(1);
+});
+
 test("Singapore weather switch leaves manual temperature available", async ({ page }) => {
   await page.route("**/api/runtime-config", (route) =>
     route.fulfill({ json: { features: { liveWeather: false, pwaCache: true } } }));

@@ -17,6 +17,7 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
   mkdirSync(process.env.STYLE_DATA_DIR, { recursive: true });
   const { getReadyAuth } = await import("../src/server/auth");
   const { getDatabase } = await import("../src/server/database");
+  const { setAnalyticsConsent } = await import("../src/server/productAnalytics");
   const { GET, PUT } = await import("../src/app/api/wardrobe/route");
   const { POST: upload } = await import("../src/app/api/photos/route");
   const { GET: photo } = await import("../src/app/api/photos/[id]/route");
@@ -209,6 +210,7 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
   );
   const db = getDatabase();
   for (const owner of [alice, bob]) {
+    setAnalyticsConsent(db, owner.id, true);
     db.prepare(`INSERT INTO style_feedback
       (id,user_id,decision,item_ids_json,occasion,temperature,created_at)
       VALUES(?,?,'wore','["top"]','work',24,?)`)
@@ -216,10 +218,17 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
     db.prepare("INSERT INTO product_events VALUES(?,?,'today_opened','{}',?)")
       .run(owner.id, owner.id, Date.now());
   }
-  await auth.api.deleteUser({
-    headers: new Headers({ cookie: alice.cookie }),
-    body: { password: newPassword },
-  });
+  const feedbackFlag = process.env.STYLE_WEAR_FEEDBACK_ENABLED;
+  process.env.STYLE_WEAR_FEEDBACK_ENABLED = "false";
+  try {
+    await auth.api.deleteUser({
+      headers: new Headers({ cookie: alice.cookie }),
+      body: { password: newPassword },
+    });
+  } finally {
+    if (feedbackFlag === undefined) delete process.env.STYLE_WEAR_FEEDBACK_ENABLED;
+    else process.env.STYLE_WEAR_FEEDBACK_ENABLED = feedbackFlag;
+  }
   assert.ok(
     db
       .prepare("SELECT user_id FROM account_deletions WHERE user_id=?")
@@ -233,6 +242,7 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
     "usage_daily",
     "style_feedback",
     "product_events",
+    "analytics_consent_history",
   ])
     assert.equal(
       (
@@ -242,7 +252,7 @@ test("verified accounts isolate wardrobes and photos, handle conflicts, recover 
       ).count,
       0,
     );
-  for (const table of ["style_feedback", "product_events"]) {
+  for (const table of ["style_feedback", "product_events", "analytics_consent_history"]) {
     assert.ok(db.prepare(`SELECT 1 FROM ${table} WHERE user_id=?`).get(bob.id));
   }
   assert.equal((await GET(req("/api/wardrobe", alice))).status, 401);

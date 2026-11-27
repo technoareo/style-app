@@ -61,7 +61,9 @@ Application build `1eb1047` and test head `577e5a4` passed these Windows checks.
 | Backend suite | 808 passed, 13 skipped, zero failures. |
 | Packaged browser suite | 107 passed, one skipped. The skipped test is the mobile duplicate of the cross-browser account journey. |
 | Additional 150-item Closet test | Two passed. The desktop and mobile Chromium viewports updated the search result DOM in 11.7 ms and 12.1 ms respectively on the test host. Synthetic items were used. Real-device speed and a photo-heavy wardrobe still require measurement. |
-| Review | Claude approved the local consent contract, cleanup recovery, and weather-resume code. Production and physical-device checks remain open. |
+| Review | Claude marked this local release checkpoint as passed. Production and physical-device checks remain open. |
+
+The 13 backend skips were the real hard-link refusal fallback (hard links worked on this host), POSIX backup permissions (Windows has no POSIX mode bits), the optional 300 MB concurrent backup drill (`STYLE_LARGE_BACKUP_TEST=1`), the coordinator and manifest symlink guards (link privilege unavailable), and the real TLS ALPN probe (OpenSSL unavailable). Seven more required a POSIX shell: Compose body-timeout derivation, startup after each of failed and successful auth initialization, SIGTERM delivery, proxy timeout validation, app timeout validation, and rejection of a stale timeout environment setting. Use Linux and a suitable filesystem for the applicable platform cases and run the large-backup drill separately on production-like storage.
 
 Open launch evidence includes Linux CI for the current revision, hosted TLS and SMTP, hosted alert delivery and off-host restore, physical iPhone and Android testing, a held-out single-item recognition benchmark on target hardware, and store beta distribution. The local browser suite exercised controlled recognition responses. It does not establish model accuracy.
 

@@ -1,8 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadSingaporeWeather, parseSingaporeWeather } from "../src/server/singaporeWeather";
+import { NextRequest } from "next/server";
+import { GET } from "../src/app/api/weather/singapore/route";
 
 const now = Date.parse("2026-11-27T09:30:00+08:00");
+test("the operator switch refuses live weather without contacting the provider", async (t) => {
+  const old = process.env.STYLE_LIVE_WEATHER_ENABLED;
+  process.env.STYLE_LIVE_WEATHER_ENABLED = "false";
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected provider request");
+  });
+  try {
+    const response = await GET(new NextRequest("http://127.0.0.1/api/weather/singapore"));
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /Live weather is paused/);
+    assert.equal(fetch.mock.callCount(), 0);
+  } finally {
+    if (old === undefined) delete process.env.STYLE_LIVE_WEATHER_ENABLED;
+    else process.env.STYLE_LIVE_WEATHER_ENABLED = old;
+  }
+});
 const temperature = (timestamp: string) => ({
   code: 0, data: { readings: [{ timestamp, data: [
     { stationId: "S24", value: 33 },

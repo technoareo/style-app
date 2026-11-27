@@ -233,6 +233,18 @@ test("a partial wardrobe lists the pieces still needed", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Add clothes", exact: true })).toBeVisible();
 });
 
+test("Singapore weather switch leaves manual temperature available", async ({ page }) => {
+  await page.route("**/api/runtime-config", (route) =>
+    route.fulfill({ json: { features: { liveWeather: false, pwaCache: true } } }));
+  const config = page.waitForResponse("**/api/runtime-config");
+  await page.goto("/");
+  await config;
+  const temperature = page.getByRole("spinbutton", { name: /Temperature/ });
+  await temperature.fill("24");
+  await expect(temperature).toHaveValue("24");
+  await expect(page.getByRole("button", { name: "Use central Singapore weather" })).toHaveCount(0);
+});
+
 test("Singapore weather applies an observation and allows manual fallback", async ({ page }) => {
   await page.clock.install();
   let fail = false;

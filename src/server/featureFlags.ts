@@ -1,6 +1,7 @@
 export type PublicFeatureFlags = {
   captureV2: boolean;
   pwaCache: boolean;
+  liveWeather: boolean;
 };
 
 function booleanFlag(value: string | undefined, fallback: boolean): boolean {
@@ -18,5 +19,6 @@ export function publicFeatureFlags(
   return {
     captureV2: booleanFlag(env.STYLE_CAPTURE_V2_ENABLED, false),
     pwaCache: booleanFlag(env.STYLE_PWA_CACHE_ENABLED, true),
+    liveWeather: booleanFlag(env.STYLE_LIVE_WEATHER_ENABLED, true),
   };
 }

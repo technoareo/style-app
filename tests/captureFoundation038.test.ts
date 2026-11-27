@@ -79,14 +79,14 @@ test("staging rollback restores byte-identical wardrobe JSON and removes only ca
 });
 
 test("capture defaults off, PWA cache defaults on, and malformed flags fail closed", () => {
-  assert.deepEqual(publicFeatureFlags({}), { captureV2: false, pwaCache: true });
+  assert.deepEqual(publicFeatureFlags({}), { captureV2: false, pwaCache: true, liveWeather: true });
   assert.deepEqual(
     publicFeatureFlags({ STYLE_CAPTURE_V2_ENABLED: "true", STYLE_PWA_CACHE_ENABLED: "false" }),
-    { captureV2: true, pwaCache: false },
+    { captureV2: true, pwaCache: false, liveWeather: true },
   );
   assert.deepEqual(
-    publicFeatureFlags({ STYLE_CAPTURE_V2_ENABLED: "maybe", STYLE_PWA_CACHE_ENABLED: "maybe" }),
-    { captureV2: false, pwaCache: false },
+    publicFeatureFlags({ STYLE_CAPTURE_V2_ENABLED: "maybe", STYLE_PWA_CACHE_ENABLED: "maybe", STYLE_LIVE_WEATHER_ENABLED: "maybe" }),
+    { captureV2: false, pwaCache: false, liveWeather: false },
   );
 });
 

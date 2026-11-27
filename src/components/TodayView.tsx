@@ -76,9 +76,24 @@ export function TodayView({
     observationStale: boolean;
   }>();
   const [weatherBusy, setWeatherBusy] = useState(false);
+  const [liveWeatherEnabled, setLiveWeatherEnabled] = useState(false);
   const [weatherError, setWeatherError] = useState("");
   const weatherRequest = useRef<AbortController | null>(null);
   useEffect(() => () => weatherRequest.current?.abort(), []);
+  useEffect(() => {
+    const request = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/runtime-config", { cache: "no-store", signal: request.signal });
+        if (!response.ok) return;
+        const config = await response.json();
+        if (!request.signal.aborted) setLiveWeatherEnabled(config.features?.liveWeather === true);
+      } catch {
+        // Manual temperature stays available if runtime configuration is unavailable.
+      }
+    })();
+    return () => request.abort();
+  }, []);
   useEffect(() => {
     if (!weather) return;
     let timer: number | undefined;
@@ -419,10 +434,10 @@ export function TodayView({
                 onChange={(event) => onContext({ ...context, indoorAc: event.target.checked })} />
               Indoors with air-conditioning
             </label>
-            <button type="button" className="outline-button" disabled={weatherBusy}
+            {liveWeatherEnabled && <button type="button" className="outline-button" disabled={weatherBusy}
               onClick={() => void loadWeather()}>
               {weatherBusy ? "Checking weather…" : "Use central Singapore weather"}
-            </button>
+            </button>}
             {weatherError && <p role="status">{weatherError}</p>}
             {weather && <div className="context-hint" role="status">
               <p>{weather.temperature}°C at Scotts Road, observed at {singaporeTime(weather.observedAt)} SGT

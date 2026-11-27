@@ -33,6 +33,12 @@ const OCCASION_WORD: Record<StyleContext["occasion"], string> = {
 };
 const signature = (items: Garment[]) => items.map((g) => g.id).join("|");
 
+function singaporeTime(timestamp: string) {
+  return new Date(timestamp).toLocaleTimeString("en-SG", {
+    timeZone: "Asia/Singapore", hour: "numeric", minute: "2-digit",
+  });
+}
+
 /** A plain-language read of the entered temperature. It is user input, not a forecast. */
 function feel(temperature: number): string {
   if (temperature <= 5) return "Cold";
@@ -144,7 +150,7 @@ export function TodayView({
     } catch {
       if (!request.signal.aborted) {
         setWeather(undefined);
-        setWeatherError("Live weather is unavailable. You can enter the temperature manually.");
+        setWeatherError("Live weather is unavailable. Using the temperature shown below.");
       }
     } finally {
       weatherRequest.current = null;
@@ -370,8 +376,8 @@ export function TodayView({
             </button>
             {weatherError && <p role="status">{weatherError}</p>}
             {weather && <div className="context-hint" role="status">
-              <p>{weather.temperature}°C observed at Scotts Road
-                {weather.forecast && <> · City outlook: {weather.forecast} until {new Date(weather.forecastEndsAt!).toLocaleTimeString("en-SG", { timeZone: "Asia/Singapore", hour: "numeric", minute: "2-digit" })} SGT</>}
+              <p>{weather.temperature}°C at Scotts Road, observed at {singaporeTime(weather.observedAt)} SGT
+                {weather.forecast && weather.forecastEndsAt && <> · City 2-hour outlook: {weather.forecast} until {singaporeTime(weather.forecastEndsAt)} SGT</>}
               </p>
               <p>Air Temperature across Singapore and 2-hour Weather Forecast from NEA via data.gov.sg,
                 accessed {new Date(weather.accessedAt).toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" })}.

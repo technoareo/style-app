@@ -31,6 +31,20 @@ test("weather refuses stale observations and omits expired or missing outlooks",
   assert.equal(parseSingaporeWeather(fresh, null, now).temperature, 30);
 });
 
+test("weather chooses the freshest central reading and omits invalid forecast windows", () => {
+  const older = temperature("2026-11-27T09:10:00+08:00").data.readings[0];
+  const fresh = temperature("2026-11-27T09:25:00+08:00");
+  const otherStation = { timestamp: "2026-11-27T09:29:00+08:00", data: [{ stationId: "S24", value: 33 }] };
+  fresh.data.readings.unshift(older, otherStation);
+  const result = parseSingaporeWeather(fresh, forecast("2026-11-27T20:00:00+08:00"), now);
+  assert.equal(result.observedAt, "2026-11-27T09:25:00+08:00");
+  assert.equal(result.forecast, null);
+  assert.equal(result.forecastEndsAt, null);
+  const missingCity = forecast("2026-11-27T10:00:00+08:00");
+  missingCity.data.items[0].forecasts.pop();
+  assert.equal(parseSingaporeWeather(fresh, missingCity, now).forecastEndsAt, null);
+});
+
 test("concurrent weather requests share one fetch per feed and back off after failure", async (t) => {
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   await Promise.all([

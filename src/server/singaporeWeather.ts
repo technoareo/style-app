@@ -15,20 +15,25 @@ const forecasts = z.object({ code: z.literal(0), data: z.object({
 
 export function parseSingaporeWeather(temperature: unknown, forecast: unknown, now: number) {
   const readings = temperatures.parse(temperature).data.readings;
-  const reading = readings.find(({ timestamp }) => {
+  const reading = readings.filter(({ timestamp, data }) => {
     const age = now - Date.parse(timestamp);
-    return age >= 0 && age <= 30 * 60_000;
-  });
+    return age >= 0 && age <= 30 * 60_000 && data.some(({ stationId }) => stationId === "S111");
+  }).sort((first, second) => Date.parse(second.timestamp) - Date.parse(first.timestamp))[0];
   const value = reading?.data.find(({ stationId }) => stationId === "S111")?.value;
   if (value === undefined || !reading) throw new Error("No fresh central Singapore temperature.");
   const current = forecasts.safeParse(forecast);
-  const active = current.success ? current.data.data.items.find(({ valid_period }) =>
-    Date.parse(valid_period.start) <= now && now < Date.parse(valid_period.end),
-  ) : undefined;
+  const active = current.success ? current.data.data.items.filter(({ valid_period, forecasts }) => {
+    const start = Date.parse(valid_period.start);
+    const end = Date.parse(valid_period.end);
+    return start <= now && now < end && end - start === 2 * 60 * 60_000
+      && forecasts.some(({ area, forecast }) => area === "City" && forecast.trim());
+  }).sort((first, second) =>
+    Date.parse(second.valid_period.start) - Date.parse(first.valid_period.start),
+  )[0] : undefined;
   return {
     temperature: Math.round(value),
     observedAt: reading.timestamp,
-    forecast: active?.forecasts.find(({ area }) => area === "City")?.forecast ?? null,
+    forecast: active?.forecasts.find(({ area, forecast }) => area === "City" && forecast.trim())?.forecast.trim() ?? null,
     forecastEndsAt: active?.valid_period.end ?? null,
     accessedAt: new Date(now).toISOString(),
   };

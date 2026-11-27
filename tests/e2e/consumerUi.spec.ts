@@ -231,12 +231,12 @@ test("Singapore weather applies an observation and allows manual fallback", asyn
   const temperature = page.getByRole("spinbutton", { name: /Temperature/ });
   await weather.click();
   await expect(temperature).toHaveValue("29");
-  await expect(page.getByText(/City outlook: Showers/)).toBeVisible();
+  await expect(page.getByText(/City 2-hour outlook: Showers/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Singapore Open Data Licence" })).toBeVisible();
   fail = true;
   await weather.click();
   await expect(page.getByText(/Live weather is unavailable/)).toBeVisible();
-  await expect(page.getByText(/City outlook: Showers/)).toHaveCount(0);
+  await expect(page.getByText(/City 2-hour outlook: Showers/)).toHaveCount(0);
   await temperature.fill("24");
   await expect(temperature).toHaveValue("24");
 });

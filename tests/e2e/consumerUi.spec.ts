@@ -192,6 +192,32 @@ test("a partial wardrobe lists the pieces still needed", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Add clothes", exact: true })).toBeVisible();
 });
 
+test("Singapore weather applies an observation and allows manual fallback", async ({ page }) => {
+  let fail = false;
+  await page.route("**/api/weather/singapore", (route) => fail
+    ? route.fulfill({ status: 503, json: { error: "Weather unavailable." } })
+    : route.fulfill({ json: {
+      temperature: 29,
+      observedAt: "2026-11-27T09:25:00+08:00",
+      forecast: "Showers",
+      forecastEndsAt: "2026-11-27T11:00:00+08:00",
+      accessedAt: "2026-11-27T09:30:00+08:00",
+    } }));
+  await page.goto("/");
+  const weather = page.getByRole("button", { name: "Use central Singapore weather" });
+  const temperature = page.getByRole("spinbutton", { name: /Temperature/ });
+  await weather.click();
+  await expect(temperature).toHaveValue("29");
+  await expect(page.getByText(/City outlook: Showers/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Singapore Open Data Licence" })).toBeVisible();
+  fail = true;
+  await weather.click();
+  await expect(page.getByText(/Live weather is unavailable/)).toBeVisible();
+  await temperature.fill("24");
+  await expect(temperature).toHaveValue("24");
+  await expect(page.getByText(/City outlook: Showers/)).toHaveCount(0);
+});
+
 test("air-conditioning adds a removable layer to a hot-day outfit", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();

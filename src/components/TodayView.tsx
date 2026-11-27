@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
 import type { FeedbackDecision, FeedbackReason } from "../domain/feedback";
 import type { Garment } from "../domain/types";
+import type { parseSingaporeWeather } from "../server/singaporeWeather";
 import {
   buildLook,
   seasonTemperatureWarning,
@@ -16,7 +17,7 @@ type Props = {
   result: LookResult;
   context: StyleContext;
   rotationCounts: StyleContext["rotationCounts"];
-  onContext: (context: StyleContext) => void;
+  onContext: Dispatch<SetStateAction<StyleContext>>;
   onSave: () => void;
   onAddPhotos: () => void;
   onSample: () => void;
@@ -61,6 +62,11 @@ export function TodayView({
   const [feedbackError, setFeedbackError] = useState("");
   const [reasonOpen, setReasonOpen] = useState<"swap" | "skip" | "">("");
   const [logDay, setLogDay] = useState<"today" | "yesterday">("today");
+  const [weather, setWeather] = useState<ReturnType<typeof parseSingaporeWeather>>();
+  const [weatherBusy, setWeatherBusy] = useState(false);
+  const [weatherError, setWeatherError] = useState("");
+  const weatherRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => weatherRequest.current?.abort(), []);
   const today = new Date().toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
@@ -116,8 +122,34 @@ export function TodayView({
       setFeedbackBusy(false);
     }
   };
-  const setTemperature = (value: number) =>
-    onContext({ ...context, temperature: Math.max(-10, Math.min(45, value)) });
+  const setTemperature = (value: number) => {
+    weatherRequest.current?.abort();
+    setWeather(undefined);
+    setWeatherError("");
+    onContext((previous) => ({ ...previous, temperature: Math.max(-10, Math.min(45, value)) }));
+  };
+  const loadWeather = async () => {
+    if (weatherRequest.current) return;
+    const request = new AbortController();
+    weatherRequest.current = request;
+    setWeatherBusy(true);
+    setWeatherError("");
+    try {
+      const response = await fetch("/api/weather/singapore", { cache: "no-store", signal: request.signal });
+      if (!response.ok) throw new Error("Weather unavailable");
+      const current: ReturnType<typeof parseSingaporeWeather> = await response.json();
+      if (request.signal.aborted) return;
+      setWeather(current);
+      onContext((previous) => ({ ...previous, temperature: current.temperature }));
+    } catch {
+      if (!request.signal.aborted) {
+        setWeatherError("Live weather is unavailable. You can enter the temperature manually.");
+      }
+    } finally {
+      weatherRequest.current = null;
+      setWeatherBusy(false);
+    }
+  };
 
   return (
     <>
@@ -331,10 +363,20 @@ export function TodayView({
                 onChange={(event) => onContext({ ...context, indoorAc: event.target.checked })} />
               Indoors with air-conditioning
             </label>
-            <p className="context-hint">
-              Weather is what you enter here. Nothing is sent to a weather
-              service.
-            </p>
+            <button type="button" className="outline-button" disabled={weatherBusy}
+              onClick={() => void loadWeather()}>
+              {weatherBusy ? "Checking weather…" : "Use central Singapore weather"}
+            </button>
+            {weatherError && <p role="status">{weatherError}</p>}
+            {weather && <div className="context-hint" role="status">
+              <p>{weather.temperature}°C observed at Scotts Road
+                {weather.forecast && <> · City outlook: {weather.forecast} until {new Date(weather.forecastEndsAt!).toLocaleTimeString("en-SG", { timeZone: "Asia/Singapore", hour: "numeric", minute: "2-digit" })} SGT</>}
+              </p>
+              <p>Air Temperature across Singapore and 2-hour Weather Forecast from NEA via data.gov.sg,
+                accessed {new Date(weather.accessedAt).toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" })}.
+                {" "}<a href="https://data.gov.sg/open-data-licence">Singapore Open Data Licence</a>.
+              </p>
+            </div>}
           </fieldset>
 
           {warning && (

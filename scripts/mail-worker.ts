@@ -12,8 +12,7 @@ import {
 } from "../src/server/mailOutbox";
 import { assertMailConfigured } from "../src/server/mail";
 import { runPhysicalCleanup } from "../src/server/physicalCleanup";
-import { ANALYTICS_PRUNE_BATCH, pruneProductEvents } from "../src/server/productAnalytics";
-import { isWriteContention, runWriteTransaction } from "../src/server/writeTransaction";
+import { createAnalyticsRetentionSweep } from "../src/server/analyticsRetention";
 
 /**
  * Supervised account-mail worker. A separate process from the web app and from
@@ -109,33 +108,13 @@ async function ledgerTick(progress: () => void): Promise<void> {
  */
 const CLEANUP_TICK_MS = 60_000;
 let lastCleanupTick = 0;
-let nextAnalyticsSweep = 0;
-let analyticsSweepFailures = 0;
+const sweepAnalyticsRetention = createAnalyticsRetentionSweep();
 async function cleanupTick(progress: () => void): Promise<void> {
   if (shutdown.signal.aborted || Date.now() - lastCleanupTick < CLEANUP_TICK_MS) return;
   lastCleanupTick = Date.now();
   progress();
   await runPhysicalCleanup({ budgetMs: 4_000 });
-  if (!shutdown.signal.aborted && Date.now() >= nextAnalyticsSweep) {
-    try {
-      const removed = await runWriteTransaction((db) => pruneProductEvents(db), {
-        acquireTimeoutMs: 500,
-      });
-      if (analyticsSweepFailures >= 3) console.info("Usage-event retention sweep recovered.");
-      analyticsSweepFailures = 0;
-      nextAnalyticsSweep = removed === ANALYTICS_PRUNE_BATCH ? 0 : Date.now() + 60 * 60_000;
-    } catch (error) {
-      if (!isWriteContention(error)) {
-        analyticsSweepFailures += 1;
-        if (analyticsSweepFailures < 3) {
-          console.warn("Usage-event retention sweep delayed.");
-        } else {
-          console.error("Usage-event retention sweep repeatedly failed; retrying in one hour.");
-          nextAnalyticsSweep = Date.now() + 60 * 60_000;
-        }
-      }
-    }
-  }
+  if (!shutdown.signal.aborted) await sweepAnalyticsRetention();
   progress();
 }
 

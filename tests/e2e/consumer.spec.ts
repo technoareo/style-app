@@ -1,4 +1,37 @@
 import { test, expect } from "./accounts";
+
+test("a custom saved look can be created, edited, and kept in sync with removed Closet items", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Create a look" }).click();
+  const create = page.getByRole("dialog", { name: "Create a look" });
+  await expect(create.getByRole("button", { name: "Save look" })).toBeDisabled();
+  await create.getByLabel("Look name").fill("Office rotation");
+  await create.getByLabel("Occasion").selectOption("work");
+  await create.getByRole("checkbox", { name: "Everyday tee" }).check();
+  await create.getByRole("checkbox", { name: "Straight-leg denim" }).check();
+  await create.getByRole("button", { name: "Save look" }).click();
+  const look = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Office rotation" }) });
+  await look.getByRole("button", { name: "Edit look" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit saved look" });
+  await expect(edit.getByRole("checkbox", { name: "Everyday tee" })).toBeChecked();
+  await edit.getByLabel("Find Closet items").fill("loafer");
+  await edit.getByRole("checkbox", { name: "Leather loafers" }).check();
+  await edit.getByRole("button", { name: "Save look" }).click();
+  await expect(look.getByText("Leather loafers")).toBeVisible();
+  await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
+  await page.reload();
+  await page.getByRole("complementary", { name: "Main navigation" })
+    .getByRole("button", { name: "Closet", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Leather loafers" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await expect(look.getByText("Leather loafers")).toHaveCount(0);
+  await expect(look.getByText("Everyday tee")).toBeVisible();
+  await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
+});
+
 test("consumer can create, style, save, edit and reload wardrobe", async ({
   page,
 }) => {

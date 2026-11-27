@@ -1090,6 +1090,27 @@ input[type="checkbox"] {
 .saved-look {
   margin: 16px 0;
 }
+.saved-look-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.look-editor fieldset {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-cut);
+}
+.look-editor-items {
+  max-height: min(26vh, 240px);
+  overflow-y: auto;
+}
+.look-editor-items label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
 .outfit-top {
   display: flex;
   flex-wrap: wrap;

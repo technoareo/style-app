@@ -202,6 +202,9 @@ function WardrobeApp({
         {tab === "Plan" && (
           <SavedView
             looks={store.looks}
+            wardrobe={store.wardrobe}
+            onCreate={store.saveLook}
+            onUpdate={store.updateLook}
             onRemove={store.removeLook}
             onExplore={() => changeTab("Today")}
           />

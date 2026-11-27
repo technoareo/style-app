@@ -193,9 +193,23 @@ export function useStyleStore(user: { id: string; name: string }) {
       wardrobe: s.wardrobe.map((x) => (x.id === g.id ? g : x)),
     }));
   const removeGarment = (id: string) =>
-    change((s) => ({ ...s, wardrobe: s.wardrobe.filter((g) => g.id !== id) }));
+    change((s) => ({
+      ...s,
+      wardrobe: s.wardrobe.filter((g) => g.id !== id),
+      looks: s.looks.flatMap((look) => {
+        const items = look.items.filter((g) => g.id !== id);
+        return items.length === look.items.length ? [look] : items.length ? [{ ...look, items }] : [];
+      }),
+    }));
   const removeLook = (id: string) =>
     change((s) => ({ ...s, looks: s.looks.filter((l) => l.id !== id) }));
+  const updateLook = (id: string, items: Garment[], name: string, occasion: string) => {
+    change((s) => ({
+      ...s,
+      looks: s.looks.map((look) => look.id === id ? { ...look, name, occasion, items } : look),
+    }));
+    notify("Look updated. Saving to your account…");
+  };
   const saveLook = (
     items: Garment[],
     name: string,
@@ -295,6 +309,7 @@ export function useStyleStore(user: { id: string; name: string }) {
     updateGarment,
     removeGarment,
     saveLook,
+    updateLook,
     removeLook,
     loadSample,
     exportBackup,

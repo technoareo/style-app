@@ -177,8 +177,22 @@ for (const action of [
   });
 }
 
-test("optional usage consent is off by default and can be revoked", async ({ page }) => {
+test("optional usage consent rejects outdated notices and can be revoked", async ({ page, accountId }) => {
   await page.goto("/");
+  const headers = {
+    Origin: new URL(page.url()).origin,
+    "X-Style-Account": JSON.parse(accountId).id as string,
+  };
+  for (const noticeVersion of [undefined, "0", "invented"]) {
+    const rejected = await page.request.put("/api/analytics/consent", {
+      headers, data: { granted: true, noticeVersion },
+    });
+    expect(rejected.status()).toBe(409);
+    expect(await rejected.json()).toMatchObject({ code: "usage_notice_changed" });
+  }
+  const history = await page.request.get("/api/feedback/export");
+  expect(history.ok()).toBe(true);
+  expect(await history.json()).toMatchObject({ analyticsConsentHistory: [] });
   const account = page.getByRole("button", { name: /^(Your account|Test wearer)$/ }).first();
   await account.click();
   const dialog = page.getByRole("dialog", { name: "Your account" });
@@ -196,6 +210,10 @@ test("optional usage consent is off by default and can be revoked", async ({ pag
   await account.click();
   await expect(consent).toBeEnabled();
   await expect(consent).not.toBeChecked();
+  const finalHistory = await page.request.get("/api/feedback/export");
+  expect(finalHistory.ok()).toBe(true);
+  const records = (await finalHistory.json()).analyticsConsentHistory;
+  expect(records.map(({ granted }: { granted: boolean }) => granted)).toEqual([true, false]);
 });
 
 test("a partial wardrobe lists the pieces still needed", async ({ page }) => {

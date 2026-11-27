@@ -11,7 +11,7 @@ export type AccountWardrobe = {
   revision: number;
 };
 /** A refused request; `message` is exactly what the server said. */
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,

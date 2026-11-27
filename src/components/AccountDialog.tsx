@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog";
 import { authClient } from "../services/authClient";
-import { loadAnalyticsConsent, saveAnalyticsConsent } from "../data/serverRepository";
+import { ApiError, loadAnalyticsConsent, saveAnalyticsConsent } from "../data/serverRepository";
 export function AccountDialog({
   name,
   email,
@@ -39,8 +39,9 @@ export function AccountDialog({
     setAnalyticsError("");
     try {
       setAnalyticsGranted((await saveAnalyticsConsent(granted, userId)).granted);
-    } catch {
-      setAnalyticsError("Could not save your usage preference. Please try again.");
+    } catch (failure) {
+      setAnalyticsError(failure instanceof ApiError && failure.code === "usage_notice_changed"
+        ? failure.message : "Could not save your usage preference. Please try again.");
     } finally {
       setAnalyticsSaving(false);
     }

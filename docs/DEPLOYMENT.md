@@ -364,6 +364,8 @@ Nothing in this guide, and none of the deployment checks, measures how well phot
 
 ## Launch information: privacy notice, terms and support (build 032)
 
+**Optional usage notice.** Keep the existing notice version for wording-only edits. If collection, sharing, purpose, or retention changes materially, update Account Settings and increment `ANALYTICS_NOTICE_VERSION` in the same release. Collection stays off for previous grants until the account opts in to the current notice. The server rejects mismatched versions and tells the user to reload. Existing history records stay in the account export and are deleted with the account.
+
 The app does not contain a privacy notice, terms of use or an operator identity, and this repository does not draft them. What it does is **refuse to go live without them** and link to wherever you publish them. Set three variables in `.env.production` (the `app` service's `env_file`; not in the Compose project `.env`, not as `${...}` Compose entries, which could silently override them with an empty value):
 
 | Variable | Value |

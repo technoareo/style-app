@@ -446,7 +446,10 @@ export function buildLook(
   let layer: Garment | undefined;
   if (context.temperature < LAYER_BELOW || context.indoorAc) {
     layer = groups("layer")
-      .filter(({ g }) => !context.indoorAc || context.temperature < LAYER_BELOW || g.warmth !== "warm")
+      .filter(({ g, miss }) =>
+        !context.indoorAc || context.temperature < LAYER_BELOW ||
+        (g.warmth !== "warm" && miss === 0),
+      )
       .map((p) => ({ p, score: scoreItems([...core, p.g], context).score }))
       .sort((a, b) => byFit(a.p, b.p) || b.score - a.score)[0]?.p.g;
     if (layer) {

@@ -31,6 +31,7 @@ test("swap and skip update private Insights and replay does not inflate totals",
       localDate: "2026-11-26",
       decision,
       reason: "comfort",
+      indoorAc: decision === "swap",
       itemIds: ["top"],
       occasion: "work",
       temperature: 24,
@@ -48,6 +49,8 @@ test("swap and skip update private Insights and replay does not inflate totals",
   assert.equal(insights.swaps, 1);
   assert.equal(insights.skips, 1);
   assert.equal(insights.outfitsWorn, 0);
+  assert.equal(insights.recent.find((entry: { decision: string }) => entry.decision === "swap").indoorAc, true);
+  assert.equal(insights.recent.find((entry: { decision: string }) => entry.decision === "skip").indoorAc, false);
 });
 
 test("the authenticated export uses the session account, even if another account is requested", async () => {

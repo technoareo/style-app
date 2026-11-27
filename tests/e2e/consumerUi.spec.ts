@@ -116,6 +116,7 @@ test("a logged outfit appears in Insights and the private export", async ({ page
   await page.goto("/");
   await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
   await page.getByRole("button", { name: "Yesterday", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Indoors with air-conditioning" }).check();
   const saved = page.waitForResponse((response) =>
     response.url().endsWith("/api/feedback") && response.request().method() === "POST",
   );
@@ -126,6 +127,7 @@ test("a logged outfit appears in Insights and the private export", async ({ page
   const response = await saved;
   expect(response.status()).toBe(201);
   const entry = await response.json();
+  expect(entry.indoorAc).toBe(true);
   const yesterday = await page.evaluate(() => {
     const date = new Date();
     date.setDate(date.getDate() - 1);

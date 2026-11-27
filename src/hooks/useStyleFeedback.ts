@@ -17,11 +17,11 @@ export function useStyleFeedback(userId: string) {
   }, []);
   useEffect(() => { void refresh(); }, [refresh, userId]);
   const record = async (
-    input: Pick<StyleFeedback, "decision" | "itemIds" | "occasion" | "temperature"> & { reason?: FeedbackReason; localDate?: string },
+    input: Pick<StyleFeedback, "decision" | "itemIds" | "occasion" | "temperature" | "indoorAc"> & { reason?: FeedbackReason; localDate?: string },
   ) => {
     const now = new Date();
     const localDate = input.localDate ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const key = JSON.stringify([userId, localDate, input.decision, input.reason, [...input.itemIds].sort(), input.occasion, input.temperature]);
+    const key = JSON.stringify([userId, localDate, input.decision, input.reason, [...input.itemIds].sort(), input.occasion, input.temperature, input.indoorAc]);
     const requestId = pending.current.get(key) ?? crypto.randomUUID();
     pending.current.set(key, requestId);
     const saved = await sendStyleFeedback({ ...input, requestId, localDate }, userId);

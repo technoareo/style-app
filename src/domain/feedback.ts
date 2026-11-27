@@ -23,6 +23,7 @@ export const createFeedbackSchema = z.object({
     .refine((ids) => new Set(ids).size === ids.length, "Each garment can only appear once."),
   occasion: z.enum(["everyday", "work", "evening", "formal"]),
   temperature: z.number().int().min(-10).max(45),
+  indoorAc: z.boolean().optional(),
 }).superRefine((value, context) => {
   if (value.decision !== "wore" && !value.reason) {
     context.addIssue({

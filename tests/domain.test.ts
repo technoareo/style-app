@@ -73,6 +73,17 @@ test("indoor air-conditioning suggests a light removable layer on a hot day", ()
   const indoor = buildLook(wardrobe, { ...context, indoorAc: true });
   assert.ok(indoor.items.some((item) => item.category === "Outerwear"));
   assert.ok(indoor.notes.some((note) => note.includes("air-conditioning")));
+  assert.deepEqual(
+    indoor.items.filter((item) => item.category !== "Outerwear"),
+    buildLook(wardrobe, context).items,
+  );
+  for (const patch of [{ warmth: "warm" as const }, { occasions: ["event" as const] }]) {
+    const unsuitable = wardrobe.map((item) => item.category === "Outerwear" ? { ...item, ...patch } : item);
+    const result = buildLook(unsuitable, { ...context, indoorAc: true });
+    assert.equal(result.complete, true);
+    assert.ok(!result.items.some((item) => item.category === "Outerwear"));
+    assert.ok(result.notes.includes("No suitable layer available for air-conditioning."));
+  }
 });
 test("new combinations stay within owned items", () => {
   const wardrobe = [

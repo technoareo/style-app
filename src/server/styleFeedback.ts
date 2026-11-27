@@ -12,6 +12,7 @@ type Row = {
   occasion: StyleFeedback["occasion"];
   temperature: number;
   local_date: string;
+  indoor_ac: number | null;
   created_at: number;
 };
 
@@ -24,13 +25,14 @@ const toFeedback = (row: Row): StyleFeedback => ({
   itemIds: JSON.parse(row.item_ids_json) as string[],
   occasion: row.occasion,
   temperature: row.temperature,
+  ...(row.indoor_ac === null ? {} : { indoorAc: row.indoor_ac === 1 }),
   createdAt: new Date(row.created_at).toISOString(),
 });
 
 export function recordStyleFeedback(db: DatabaseSync, userId: string, input: unknown): StyleFeedback {
   const parsed = createFeedbackSchema.safeParse(input);
   if (!parsed.success) throw new RequestError(400, "Choose a valid outfit response.");
-  const existing = db.prepare(`SELECT id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,created_at
+  const existing = db.prepare(`SELECT id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,indoor_ac,created_at
     FROM style_feedback WHERE user_id=? AND request_id=?`).get(userId, parsed.data.requestId) as Row | undefined;
   if (existing) return toFeedback(existing);
   const feedback: StyleFeedback = {
@@ -39,18 +41,19 @@ export function recordStyleFeedback(db: DatabaseSync, userId: string, input: unk
     createdAt: new Date().toISOString(),
   };
   db.prepare(`INSERT INTO style_feedback
-    (id,user_id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?)`).run(
+    (id,user_id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,indoor_ac,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(
       feedback.id, userId, feedback.requestId, feedback.decision, feedback.reason ?? null,
       JSON.stringify(feedback.itemIds), feedback.occasion, feedback.temperature,
       feedback.localDate,
+      feedback.indoorAc === undefined ? null : Number(feedback.indoorAc),
       Date.parse(feedback.createdAt),
     );
   return feedback;
 }
 
 export function readStyleInsights(userId: string): StyleInsights {
-  const rows = getDatabase().prepare(`SELECT id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,created_at
+  const rows = getDatabase().prepare(`SELECT id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,indoor_ac,created_at
     FROM style_feedback WHERE user_id=? ORDER BY created_at DESC LIMIT 100`).all(userId) as Row[];
   const recent = rows.map(toFeedback);
   const wornItemIds = new Map<string, number>();
@@ -68,7 +71,7 @@ export function readStyleInsights(userId: string): StyleInsights {
 }
 
 export function exportStyleHistory(db: DatabaseSync, userId: string) {
-  const feedback = db.prepare(`SELECT id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,created_at
+  const feedback = db.prepare(`SELECT id,request_id,decision,reason,item_ids_json,occasion,temperature,local_date,indoor_ac,created_at
     FROM style_feedback WHERE user_id=? ORDER BY created_at, id`).all(userId) as Row[];
   const events = db.prepare(`SELECT event_name,metadata_json,created_at
     FROM product_events WHERE user_id=? ORDER BY created_at, id`).all(userId) as Array<{

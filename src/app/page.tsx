@@ -184,7 +184,7 @@ function WardrobeApp({
             onFeedback={async (decision, reason, localDate) => {
               await styleFeedback.record({
                 decision, reason, itemIds: result.items.map((item) => item.id),
-                occasion: context.occasion, temperature: context.temperature, localDate,
+                occasion: context.occasion, temperature: context.temperature, indoorAc: !!context.indoorAc, localDate,
               });
               store.notify(decision === "wore" ? "Added to your wear history." : "Thanks—your choice was saved.");
             }}

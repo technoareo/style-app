@@ -52,7 +52,7 @@ export async function loadStyleInsights(): Promise<StyleInsights> {
 }
 
 export async function sendStyleFeedback(
-  input: Pick<StyleFeedback, "requestId" | "localDate" | "decision" | "itemIds" | "occasion" | "temperature"> & { reason?: FeedbackReason },
+  input: Pick<StyleFeedback, "requestId" | "localDate" | "decision" | "itemIds" | "occasion" | "temperature" | "indoorAc"> & { reason?: FeedbackReason },
   userId: string,
 ): Promise<StyleFeedback> {
   return request("/api/feedback", "POST", input, userId);

@@ -496,6 +496,7 @@ CREATE TABLE IF NOT EXISTS style_feedback (
   occasion TEXT NOT NULL,
   temperature INTEGER NOT NULL,
   local_date TEXT,
+  indoor_ac INTEGER CHECK (indoor_ac IN (0,1)),
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS style_feedback_user_created_idx
@@ -515,6 +516,8 @@ CREATE INDEX IF NOT EXISTS product_events_user_created_idx
     db.exec("ALTER TABLE style_feedback ADD COLUMN request_id TEXT");
   if (!feedbackColumns.some((column) => column.name === "local_date"))
     db.exec("ALTER TABLE style_feedback ADD COLUMN local_date TEXT");
+  if (!feedbackColumns.some((column) => column.name === "indoor_ac"))
+    db.exec("ALTER TABLE style_feedback ADD COLUMN indoor_ac INTEGER CHECK (indoor_ac IN (0,1))");
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS style_feedback_user_request_idx
     ON style_feedback(user_id, request_id) WHERE request_id IS NOT NULL;`);
   db.prepare(
@@ -846,6 +849,7 @@ export function applicationMigrationApplied(db: DatabaseSync): boolean {
       tablePresent("field_edits") &&
       tablePresent("consents") &&
       tablePresent("style_feedback") &&
+      ["request_id", "local_date", "indoor_ac"].every((column) => columnExists(db, "style_feedback", column)) &&
       tablePresent("product_events") &&
       ["started_at", "finished_at", "refunded", "failure_kind", "usage_day"].every((c) =>
         columnExists(db, "analysis_jobs", c),

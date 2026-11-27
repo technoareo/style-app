@@ -37,6 +37,7 @@ export function parseSingaporeWeather(temperature: unknown, forecast: unknown, n
 type Weather = ReturnType<typeof parseSingaporeWeather>;
 let cache: { until: number; value: Weather } | undefined;
 let pending: Promise<Weather> | undefined;
+let retryAfter = 0;
 
 async function readFeed(endpoint: string) {
   const response = await fetch(base + endpoint, {
@@ -50,6 +51,7 @@ async function readFeed(endpoint: string) {
 
 export function loadSingaporeWeather(): Promise<Weather> {
   if (cache && Date.now() < cache.until) return Promise.resolve(cache.value);
+  if (Date.now() < retryAfter) return Promise.reject(new Error("Weather provider unavailable."));
   pending ??= Promise.all([
     readFeed("air-temperature"),
     readFeed("two-hr-forecast").catch(() => null),
@@ -59,6 +61,10 @@ export function loadSingaporeWeather(): Promise<Weather> {
     const forecastEnd = value.forecastEndsAt ? Date.parse(value.forecastEndsAt) : Infinity;
     cache = { value, until: Math.min(now + 5 * 60_000, forecastEnd, Date.parse(value.observedAt) + 30 * 60_000) };
     return value;
+  }).catch((error: unknown) => {
+    // Briefly share the failure as well as successes across callers.
+    retryAfter = Date.now() + 30_000;
+    throw error;
   }).finally(() => { pending = undefined; });
   return pending;
 }

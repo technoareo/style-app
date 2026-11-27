@@ -143,6 +143,7 @@ export function TodayView({
       onContext((previous) => ({ ...previous, temperature: current.temperature }));
     } catch {
       if (!request.signal.aborted) {
+        setWeather(undefined);
         setWeatherError("Live weather is unavailable. You can enter the temperature manually.");
       }
     } finally {

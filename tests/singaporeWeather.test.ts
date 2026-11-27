@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSingaporeWeather } from "../src/server/singaporeWeather";
+import { loadSingaporeWeather, parseSingaporeWeather } from "../src/server/singaporeWeather";
 
 const now = Date.parse("2026-11-27T09:30:00+08:00");
 const temperature = (timestamp: string) => ({
@@ -29,4 +29,15 @@ test("weather refuses stale observations and omits expired or missing outlooks",
   assert.throws(() => parseSingaporeWeather(temperature("2026-11-27T08:20:00+08:00"), null, now));
   assert.equal(parseSingaporeWeather(fresh, forecast("2026-11-27T09:30:00+08:00"), now).forecast, null);
   assert.equal(parseSingaporeWeather(fresh, null, now).temperature, 30);
+});
+
+test("concurrent weather requests share one fetch per feed and back off after failure", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  await Promise.all([
+    assert.rejects(loadSingaporeWeather(), /provider unavailable/),
+    assert.rejects(loadSingaporeWeather(), /provider unavailable/),
+  ]);
+  assert.equal(fetch.mock.callCount(), 2);
+  await assert.rejects(loadSingaporeWeather(), /provider unavailable/);
+  assert.equal(fetch.mock.callCount(), 2);
 });

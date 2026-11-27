@@ -215,9 +215,9 @@ test("Singapore weather applies an observation and allows manual fallback", asyn
   fail = true;
   await weather.click();
   await expect(page.getByText(/Live weather is unavailable/)).toBeVisible();
+  await expect(page.getByText(/City outlook: Showers/)).toHaveCount(0);
   await temperature.fill("24");
   await expect(temperature).toHaveValue("24");
-  await expect(page.getByText(/City outlook: Showers/)).toHaveCount(0);
 });
 
 test("air-conditioning adds a removable layer to a hot-day outfit", async ({ page }) => {

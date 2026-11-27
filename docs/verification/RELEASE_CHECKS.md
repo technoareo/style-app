@@ -51,6 +51,20 @@ The preceding real local-model browser upload passed recognition, review, save a
 
 Running a new real-photo check concurrently with the browser suite exposed a runtime SQLite database-lock failure during account creation. Claude inside Visual Studio Code implemented an immediate-transaction dialect and separate auth connection. Initial verification of that change found 14/16 integration tests passing, with failures in the parallel worker-writer stress test and stopped-database restore drill. Full-project typecheck also exposed a queue test callback typing error. These failures were returned to Claude in the editor; this changed source is not yet a passing release.
 
+## Local release checkpoint, 27 November 2026
+
+Application build `1eb1047` and test head `577e5a4` passed these Windows checks. The commits between them change tests only.
+
+| Check | Result |
+| --- | --- |
+| Production build and packaging | Passed in an isolated build directory. |
+| Backend suite | 808 passed, 13 skipped, zero failures. |
+| Packaged browser suite | 107 passed, one skipped. The skipped test is the mobile duplicate of the cross-browser account journey. |
+| Additional 150-item Closet test | Two passed. The desktop and mobile Chromium viewports updated the search result DOM in 11.7 ms and 12.1 ms respectively on the test host. Synthetic items were used. Real-device speed and a photo-heavy wardrobe still require measurement. |
+| Review | Claude approved the local consent contract, cleanup recovery, and weather-resume code. Production and physical-device checks remain open. |
+
+Open launch evidence includes Linux CI for the current revision, hosted TLS and SMTP, hosted alert delivery and off-host restore, physical iPhone and Android testing, a held-out single-item recognition benchmark on target hardware, and store beta distribution. The local browser suite exercised controlled recognition responses. It does not establish model accuracy.
+
 ## Evidence limits
 
 Browser recognition responses in the ordinary suite are controlled. Existing actual vision fixtures cover a shirt, a hoodie, a constructed two-item collage and an empty image; they do not establish accuracy across consumer wardrobes, overlapping garments, accessories or difficult lighting.

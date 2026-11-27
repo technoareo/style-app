@@ -104,7 +104,7 @@ const BOUNDED_MS = 8000;
 
 test("a write that cannot get the lock within its budget fails retryably before its body runs", async () => {
   await setup();
-  const { runWriteTransaction, WriteContentionError } = await import(
+  const { isWriteContention, runWriteTransaction, WriteContentionError } = await import(
     "../src/server/writeTransaction"
   );
   const { writeGateQueueLength } = await import("../src/server/writeGate");
@@ -117,10 +117,12 @@ test("a write that cannot get the lock within its budget fails retryably before 
         () => {
           bodyRan = true;
         },
-        { acquireTimeoutMs: 300 },
+        { acquireTimeoutMs: 500 },
       ),
     );
     assert.ok(result.error instanceof WriteContentionError);
+    assert.equal(isWriteContention(result.error), true);
+    assert.equal(isWriteContention(new Error("Unexpected database failure")), false);
     assert.equal(bodyRan, false, "the body never ran, so nothing to replay");
     assert.ok(result.ms < BOUNDED_MS, `bounded wait (${result.ms} ms)`);
     assert.ok(

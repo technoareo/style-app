@@ -13,7 +13,7 @@ import {
 import { assertMailConfigured } from "../src/server/mail";
 import { runPhysicalCleanup } from "../src/server/physicalCleanup";
 import { ANALYTICS_PRUNE_BATCH, pruneProductEvents } from "../src/server/productAnalytics";
-import { runWriteTransaction } from "../src/server/writeTransaction";
+import { isWriteContention, runWriteTransaction } from "../src/server/writeTransaction";
 
 /**
  * Supervised account-mail worker. A separate process from the web app and from
@@ -124,13 +124,15 @@ async function cleanupTick(progress: () => void): Promise<void> {
       if (analyticsSweepFailures >= 3) console.info("Usage-event retention sweep recovered.");
       analyticsSweepFailures = 0;
       nextAnalyticsSweep = removed === ANALYTICS_PRUNE_BATCH ? 0 : Date.now() + 60 * 60_000;
-    } catch {
-      analyticsSweepFailures += 1;
-      if (analyticsSweepFailures < 3) {
-        console.warn("Usage-event retention sweep delayed.");
-      } else {
-        console.error("Usage-event retention sweep repeatedly failed; retrying in one hour.");
-        nextAnalyticsSweep = Date.now() + 60 * 60_000;
+    } catch (error) {
+      if (!isWriteContention(error)) {
+        analyticsSweepFailures += 1;
+        if (analyticsSweepFailures < 3) {
+          console.warn("Usage-event retention sweep delayed.");
+        } else {
+          console.error("Usage-event retention sweep repeatedly failed; retrying in one hour.");
+          nextAnalyticsSweep = Date.now() + 60 * 60_000;
+        }
       }
     }
   }

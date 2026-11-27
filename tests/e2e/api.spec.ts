@@ -3,11 +3,13 @@ import { test, expect } from "./accounts";
 test("analysis rejects foreign origins, missing consent and unreadable images", async ({
   page,
   accountId,
+  baseURL,
 }) => {
   const request = page.context().request;
   const account = JSON.parse(accountId).id;
+  const origin = new URL(baseURL!).origin;
   const oversized = await request.post("/api/auth/sign-in/email", {
-    headers: { origin: "http://127.0.0.1:3000" },
+    headers: { origin },
     data: { email: "test@example.test", password: "x".repeat(40_000) },
   });
   expect(oversized.status()).toBe(413);
@@ -17,12 +19,12 @@ test("analysis rejects foreign origins, missing consent and unreadable images", 
   });
   expect(foreign.status()).toBe(403);
   const missing = await request.post("/api/analyze", {
-    headers: { origin: "http://127.0.0.1:3000", "X-Style-Account": account },
+    headers: { origin, "X-Style-Account": account },
     data: { image: "data:image/png;base64,AAAA" },
   });
   expect(missing.status()).toBe(400);
   const unreadable = await request.post("/api/analyze", {
-    headers: { origin: "http://127.0.0.1:3000", "X-Style-Account": account },
+    headers: { origin, "X-Style-Account": account },
     data: { consent: true, image: "data:image/png;base64,AAAA" },
   });
   expect(unreadable.status()).toBe(400);
@@ -31,10 +33,11 @@ test("analysis rejects foreign origins, missing consent and unreadable images", 
 test("giant rasters are refused from their header, and cancel survives an exhausted change quota", async ({
   page,
   accountId,
+  baseURL,
 }) => {
   const request = page.context().request;
   const account = JSON.parse(accountId).id;
-  const headers = { origin: "http://127.0.0.1:3000", "X-Style-Account": account };
+  const headers = { origin: new URL(baseURL!).origin, "X-Style-Account": account };
   // 9 megapixels in a few KB: refused on metadata, not decoded.
   const bomb = await sharp({
     create: { width: 3000, height: 3000, channels: 3, background: "#fff" },

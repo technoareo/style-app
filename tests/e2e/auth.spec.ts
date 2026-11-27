@@ -48,7 +48,7 @@ test("consumer signs up, verifies email, signs in and opens their wardrobe in an
   const second = await browser.newContext();
   try {
     const other = await second.newPage();
-    await other.goto("http://127.0.0.1:3000/");
+    await other.goto(new URL("/", page.url()).href);
     await other.getByLabel("Email", { exact: true }).fill(email);
     await other.getByLabel("Password", { exact: true }).fill(password);
     await other.getByRole("button", { name: "Sign in", exact: true }).click();

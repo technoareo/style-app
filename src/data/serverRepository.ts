@@ -1,5 +1,6 @@
 import type { Garment, SavedLook } from "../domain/types";
 import { backupSchema } from "../domain/backup";
+import { ANALYTICS_NOTICE_VERSION } from "../domain/analyticsConsent";
 import { fitDataUrl } from "../services/images";
 import type { FeedbackReason, StyleFeedback, StyleInsights } from "../domain/feedback";
 export type AccountWardrobe = {
@@ -56,7 +57,7 @@ export async function loadAnalyticsConsent(): Promise<{ granted: boolean }> {
 }
 
 export async function saveAnalyticsConsent(granted: boolean, userId: string): Promise<{ granted: boolean }> {
-  return request("/api/analytics/consent", "PUT", { granted }, userId);
+  return request("/api/analytics/consent", "PUT", { granted, noticeVersion: ANALYTICS_NOTICE_VERSION }, userId);
 }
 
 export async function sendStyleFeedback(

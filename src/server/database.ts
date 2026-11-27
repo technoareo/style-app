@@ -512,6 +512,15 @@ CREATE INDEX IF NOT EXISTS product_events_user_created_idx
   ON product_events(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS product_events_retention_idx
   ON product_events(created_at);
+CREATE TABLE IF NOT EXISTS analytics_consent_history (
+  id INTEGER PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  granted INTEGER NOT NULL CHECK (granted IN (0,1)),
+  policy_version TEXT NOT NULL,
+  recorded_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS analytics_consent_history_user_idx
+  ON analytics_consent_history(user_id, id);
 `);
   const feedbackColumns = db.prepare("PRAGMA table_info(style_feedback)").all() as Array<{ name: string }>;
   if (!feedbackColumns.some((column) => column.name === "request_id"))
@@ -853,6 +862,7 @@ export function applicationMigrationApplied(db: DatabaseSync): boolean {
       tablePresent("style_feedback") &&
       ["request_id", "local_date", "indoor_ac"].every((column) => columnExists(db, "style_feedback", column)) &&
       tablePresent("product_events") &&
+      tablePresent("analytics_consent_history") &&
       Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='product_events_retention_idx'").get()) &&
       ["started_at", "finished_at", "refunded", "failure_kind", "usage_day"].every((c) =>
         columnExists(db, "analysis_jobs", c),

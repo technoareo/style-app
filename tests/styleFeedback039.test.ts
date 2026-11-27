@@ -38,6 +38,7 @@ test("feedback analytics requires opt-in and never duplicates an event on replay
     recordStyleFeedback(db, "alice", feedback());
     assert.deepEqual(exportStyleHistory(db, "alice").productEvents, []);
     setAnalyticsConsent(db, "alice", true);
+    setAnalyticsConsent(db, "alice", true);
     const swap = feedback({ requestId: crypto.randomUUID(), decision: "swap", reason: "comfort" });
     recordStyleFeedback(db, "alice", swap);
     recordStyleFeedback(db, "alice", swap);
@@ -51,6 +52,9 @@ test("feedback analytics requires opt-in and never duplicates an event on replay
     const history = exportStyleHistory(db, "alice");
     assert.deepEqual(history.productEvents, []);
     assert.equal(history.feedback.length, 3);
+    assert.deepEqual(history.analyticsConsentHistory.map(({ granted, policyVersion }) =>
+      [granted, policyVersion]), [[true, "1"], [false, "1"]]);
+    assert.ok(history.analyticsConsentHistory.every(({ recordedAt }) => Number.isFinite(Date.parse(recordedAt))));
     assert.equal(exportStyleHistory(db, "bob").productEvents.length, 1);
   } finally {
     db.close();
@@ -145,12 +149,14 @@ test("swap and skip require a reason", () => {
 
 test("account deletion removes feedback and product events", () => {
   const db = database();
+  setAnalyticsConsent(db, "alice", true);
   recordStyleFeedback(db, "alice", feedback({ itemIds: ["top"] }));
   db.prepare("INSERT INTO product_events(id,user_id,event_name,metadata_json,created_at) VALUES(?,?,?,?,?)")
     .run("event-1", "alice", "today_opened", "{}", Date.now());
   db.prepare("DELETE FROM user WHERE id='alice'").run();
   assert.equal((db.prepare("SELECT COUNT(*) AS count FROM style_feedback").get() as { count: number }).count, 0);
   assert.equal((db.prepare("SELECT COUNT(*) AS count FROM product_events").get() as { count: number }).count, 0);
+  assert.deepEqual(exportStyleHistory(db, "alice").analyticsConsentHistory, []);
   db.close();
 });
 

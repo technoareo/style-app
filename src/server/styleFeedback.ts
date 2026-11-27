@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { createFeedbackSchema, type StyleFeedback, type StyleInsights } from "../domain/feedback";
 import { RequestError } from "./access";
 import { getDatabase } from "./database";
-import { recordFeedbackAnalytics } from "./productAnalytics";
+import { readAnalyticsConsentHistory, recordFeedbackAnalytics } from "./productAnalytics";
 
 type Row = {
   id: string;
@@ -84,6 +84,7 @@ export function exportStyleHistory(db: DatabaseSync, userId: string) {
   return {
     version: 1,
     feedback: feedback.map(toFeedback),
+    analyticsConsentHistory: readAnalyticsConsentHistory(db, userId),
     productEvents: events.map((event) => ({
       name: event.event_name,
       metadata: JSON.parse(event.metadata_json) as unknown,

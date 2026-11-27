@@ -57,6 +57,7 @@ test("separate cold-start processes safely share account migrations", async () =
   older.exec(`
     ALTER TABLE style_feedback DROP COLUMN indoor_ac;
     DROP INDEX product_events_retention_idx;
+    DROP TABLE analytics_consent_history;
   `);
   older.close();
   const upgraded = await Promise.all([run(), run()]);
@@ -65,6 +66,7 @@ test("separate cold-start processes safely share account migrations", async () =
   try {
     assert.ok(current.prepare("SELECT name FROM pragma_table_info('style_feedback') WHERE name='indoor_ac'").get());
     assert.ok(current.prepare("SELECT name FROM pragma_index_list('product_events') WHERE name='product_events_retention_idx'").get());
+    assert.ok(current.prepare("SELECT name FROM sqlite_master WHERE name='analytics_consent_history'").get());
   } finally {
     current.close();
   }

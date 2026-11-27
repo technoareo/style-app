@@ -238,6 +238,7 @@ function WardrobeApp({
       )}
       {profileOpen && (
         <AccountDialog
+          userId={user.id}
           name={user.name}
           email={user.email}
           hasUnsavedChanges={store.hasUnsavedChanges}

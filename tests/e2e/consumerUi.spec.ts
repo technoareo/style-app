@@ -177,6 +177,27 @@ for (const action of [
   });
 }
 
+test("optional usage consent is off by default and can be revoked", async ({ page }) => {
+  await page.goto("/");
+  const account = page.getByRole("button", { name: /^(Your account|Test wearer)$/ }).first();
+  await account.click();
+  const dialog = page.getByRole("dialog", { name: "Your account" });
+  const consent = dialog.getByRole("checkbox", { name: "Share optional usage data with Style Studio" });
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await consent.click();
+  await expect(consent).toBeChecked();
+  await page.keyboard.press("Escape");
+  await account.click();
+  await expect(consent).toBeChecked();
+  await consent.click();
+  await expect(consent).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await account.click();
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+});
+
 test("a partial wardrobe lists the pieces still needed", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("A top and bottom, or a dress", { exact: true })).toBeVisible();
@@ -218,6 +239,30 @@ test("Singapore weather applies an observation and allows manual fallback", asyn
   await expect(page.getByText(/City outlook: Showers/)).toHaveCount(0);
   await temperature.fill("24");
   await expect(temperature).toHaveValue("24");
+});
+
+test("a pending Singapore forecast does not override manual temperature", async ({ page }) => {
+  let releaseForecast!: () => void;
+  let requestStarted!: () => void;
+  const pending = new Promise<void>((resolve) => { releaseForecast = resolve; });
+  const started = new Promise<void>((resolve) => { requestStarted = resolve; });
+  await page.route("**/api/weather/singapore", async (route) => {
+    requestStarted();
+    await pending;
+    await route.fulfill({ json: { temperature: 29 } }).catch(() => {});
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Use central Singapore weather" }).click();
+  try {
+    await started;
+    const temperature = page.getByRole("spinbutton", { name: /Temperature/ });
+    await temperature.fill("24");
+    releaseForecast();
+    await expect(page.getByRole("button", { name: "Use central Singapore weather" })).toBeEnabled();
+    await expect(temperature).toHaveValue("24");
+  } finally {
+    releaseForecast();
+  }
 });
 
 test("air-conditioning adds a removable layer to a hot-day outfit", async ({ page }) => {

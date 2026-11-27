@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { migrateStyleFeedback } from "../src/server/database";
 import { exportStyleHistory, recordStyleFeedback } from "../src/server/styleFeedback";
+import { setAnalyticsConsent } from "../src/server/productAnalytics";
 
 function database() {
   const db = new DatabaseSync(":memory:");
@@ -10,6 +11,11 @@ function database() {
     PRAGMA foreign_keys=ON;
     CREATE TABLE user (id TEXT PRIMARY KEY);
     CREATE TABLE schema_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL);
+    CREATE TABLE consents (
+      user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+      purpose TEXT NOT NULL, granted INTEGER NOT NULL, policy_version TEXT NOT NULL,
+      updated_at INTEGER NOT NULL, PRIMARY KEY(user_id,purpose)
+    );
     INSERT INTO user(id) VALUES('alice'),('bob');
   `);
   migrateStyleFeedback(db);
@@ -24,6 +30,25 @@ const feedback = (overrides: Record<string, unknown> = {}) => ({
   occasion: "work",
   temperature: 24,
   ...overrides,
+});
+
+test("feedback analytics requires opt-in and never duplicates an event on replay", () => {
+  const db = database();
+  try {
+    recordStyleFeedback(db, "alice", feedback());
+    assert.deepEqual(exportStyleHistory(db, "alice").productEvents, []);
+    setAnalyticsConsent(db, "alice", true);
+    const swap = feedback({ requestId: crypto.randomUUID(), decision: "swap", reason: "comfort" });
+    recordStyleFeedback(db, "alice", swap);
+    recordStyleFeedback(db, "alice", swap);
+    setAnalyticsConsent(db, "alice", false);
+    recordStyleFeedback(db, "alice", feedback({ requestId: crypto.randomUUID() }));
+    const events = exportStyleHistory(db, "alice").productEvents;
+    assert.deepEqual(events.map(({ name }) => name).sort(), ["outfit_swapped", "wear_feedback_recorded"]);
+    assert.ok(events.every(({ metadata }) => JSON.stringify(metadata) === "{}"));
+  } finally {
+    db.close();
+  }
 });
 
 test("history export includes older records and only the requesting account's data", () => {

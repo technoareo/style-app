@@ -51,6 +51,14 @@ export async function loadStyleInsights(): Promise<StyleInsights> {
   return request("/api/feedback");
 }
 
+export async function loadAnalyticsConsent(): Promise<{ granted: boolean }> {
+  return request("/api/analytics/consent");
+}
+
+export async function saveAnalyticsConsent(granted: boolean, userId: string): Promise<{ granted: boolean }> {
+  return request("/api/analytics/consent", "PUT", { granted }, userId);
+}
+
 export async function sendStyleFeedback(
   input: Pick<StyleFeedback, "requestId" | "localDate" | "decision" | "itemIds" | "occasion" | "temperature" | "indoorAc"> & { reason?: FeedbackReason },
   userId: string,

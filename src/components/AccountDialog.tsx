@@ -1,16 +1,19 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog";
 import { authClient } from "../services/authClient";
+import { loadAnalyticsConsent, saveAnalyticsConsent } from "../data/serverRepository";
 export function AccountDialog({
   name,
   email,
+  userId,
   hasUnsavedChanges,
   onExportBackup,
   onClose,
 }: {
   name: string;
   email: string;
+  userId: string;
   hasUnsavedChanges: boolean;
   onExportBackup: () => void | Promise<void>;
   onClose: () => void;
@@ -20,6 +23,28 @@ export function AccountDialog({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [analyticsGranted, setAnalyticsGranted] = useState<boolean | null>(null);
+  const [analyticsSaving, setAnalyticsSaving] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void loadAnalyticsConsent().then(
+      ({ granted }) => { if (active) setAnalyticsGranted(granted); },
+      () => { if (active) setAnalyticsError("Could not load your usage preference. Reopen account settings to try again."); },
+    );
+    return () => { active = false; };
+  }, [userId]);
+  async function updateAnalytics(granted: boolean) {
+    setAnalyticsSaving(true);
+    setAnalyticsError("");
+    try {
+      setAnalyticsGranted((await saveAnalyticsConsent(granted, userId)).granted);
+    } catch {
+      setAnalyticsError("Could not save your usage preference. Please try again.");
+    } finally {
+      setAnalyticsSaving(false);
+    }
+  }
   async function signOut() {
     setBusy(true);
     setError("");
@@ -70,6 +95,21 @@ export function AccountDialog({
       <a href="/api/feedback/export" download="style-history.json">
         Download wear and feedback history
       </a>
+      <fieldset>
+        <legend>Optional usage data</legend>
+        <label>
+          <input type="checkbox" checked={analyticsGranted === true}
+            disabled={analyticsGranted === null || analyticsSaving || busy}
+            onChange={(event) => void updateAnalytics(event.target.checked)} />
+          Share optional usage data with Style Studio
+        </label>
+        <p>
+          Style Studio records when you save outfit feedback or swap a look. These events are linked to
+          your account for export and deletion. They contain no photos, garment details, or reasons.
+          Turning this off stops future collection.
+        </p>
+        {analyticsError && <p role="alert">{analyticsError}</p>}
+      </fieldset>
       {hasUnsavedChanges ? (
         <div className="save-warning" role="alert">
           <p>

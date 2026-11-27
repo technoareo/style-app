@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { createFeedbackSchema, type StyleFeedback, type StyleInsights } from "../domain/feedback";
 import { RequestError } from "./access";
 import { getDatabase } from "./database";
+import { recordFeedbackAnalytics } from "./productAnalytics";
 
 type Row = {
   id: string;
@@ -49,6 +50,7 @@ export function recordStyleFeedback(db: DatabaseSync, userId: string, input: unk
       feedback.indoorAc === undefined ? null : Number(feedback.indoorAc),
       Date.parse(feedback.createdAt),
     );
+  recordFeedbackAnalytics(db, userId, feedback.id, feedback.decision === "swap");
   return feedback;
 }
 

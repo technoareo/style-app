@@ -2,6 +2,7 @@ import "./helpers/wardrobeEnv";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
+import { ANALYTICS_NOTICE_VERSION } from "../src/domain/analyticsConsent";
 import { GET, PUT } from "../src/app/api/analytics/consent/route";
 import { origin } from "./helpers/wardrobeEnv";
 import { verifiedSession } from "./helpers/wardrobeFixtures";
@@ -25,12 +26,15 @@ test("analytics consent defaults off and only the session account can change it"
 
   assert.equal((await GET(new NextRequest(url))).status, 401);
   assert.equal(await read(alice.cookie), false);
-  assert.equal((await update(bob.cookie, alice.id, { granted: true })).status, 409);
-  assert.equal((await update(alice.cookie, alice.id, { granted: true }, "https://example.test")).status, 403);
-  assert.equal((await update(alice.cookie, alice.id, { granted: true, extra: "discard me" })).status, 400);
-  assert.equal((await update(alice.cookie, alice.id, { granted: true })).status, 200);
+  const grant = { granted: true, noticeVersion: ANALYTICS_NOTICE_VERSION };
+  const mismatchedAccount = await update(bob.cookie, alice.id, grant);
+  assert.equal(mismatchedAccount.status, 409);
+  assert.notEqual((await mismatchedAccount.json()).code, "usage_notice_changed");
+  assert.equal((await update(alice.cookie, alice.id, grant, "https://example.test")).status, 403);
+  assert.equal((await update(alice.cookie, alice.id, { ...grant, extra: "discard me" })).status, 400);
+  assert.equal((await update(alice.cookie, alice.id, grant)).status, 200);
   assert.equal(await read(alice.cookie), true);
   assert.equal(await read(bob.cookie), false);
-  assert.equal((await update(alice.cookie, alice.id, { granted: false })).status, 200);
+  assert.equal((await update(alice.cookie, alice.id, { ...grant, granted: false })).status, 200);
   assert.equal(await read(alice.cookie), false);
 });

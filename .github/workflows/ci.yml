@@ -24,6 +24,15 @@ jobs:
         run: npm audit --omit=dev
       - run: npm run typecheck
       - run: npm run lint
+      - name: Keep the saved-look fixture exception out of production callers
+        shell: bash
+        run: |
+          status=0
+          git grep -n -F allowUnlinkedFixture -- src scripts ':!src/server/wardrobes.ts' || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "The saved-look fixture exception must only be used in tests." >&2
+            exit 1
+          fi
       - run: npm test
       - run: npm run build
       - run: npm run verify:packaging

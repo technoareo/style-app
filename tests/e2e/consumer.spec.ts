@@ -70,6 +70,14 @@ test("a custom saved look can be created, edited, and kept in sync with removed 
   await page.getByRole("complementary", { name: "Main navigation" })
     .getByRole("button", { name: "Closet", exact: true }).click();
   await page.getByRole("button", { name: "Edit Leather loafers" }).click();
+  await page.getByRole("checkbox", { name: "Available to wear" }).uncheck();
+  await page.getByRole("button", { name: "Save details" }).click();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await expect(look.getByText("Not available today.")).toBeVisible();
+  await expect(look.getByText("Incomplete look.")).toHaveCount(0);
+  await page.getByRole("complementary", { name: "Main navigation" })
+    .getByRole("button", { name: "Closet", exact: true }).click();
+  await page.getByRole("button", { name: "Edit Leather loafers" }).click();
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: "Remove Closet item?" });
   await expect(confirmation.getByText("This also removes it from 1 saved look.")).toBeVisible();
@@ -81,6 +89,7 @@ test("a custom saved look can be created, edited, and kept in sync with removed 
   await expect(look.getByText("Leather loafers")).toHaveCount(0);
   await expect(look.getByText("Everyday tee")).toBeVisible();
   await expect(look.getByText("Incomplete look.")).toBeVisible();
+  await expect(look.getByText("Not available today.")).toHaveCount(0);
   await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
 });
 

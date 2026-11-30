@@ -41,9 +41,9 @@ export function SavedView({
           const missing = current.filter((item) => !item).length;
           const unavailable = current.filter((item) => item?.available === false).length;
           const slots = new Set(current.flatMap((item) =>
-            item && item.available !== false && item.reviewed !== false ? [categorySlot(item.category)] : []));
+            item && item.reviewed !== false ? [categorySlot(item.category)] : []));
           const hasBase = slots.has("onepiece") || (slots.has("top") && slots.has("bottom"));
-          const incomplete = missing > 0 || unavailable > 0 || !hasBase || !slots.has("shoes");
+          const incomplete = missing > 0 || !hasBase || !slots.has("shoes");
           return (
             <article className="outfit-panel saved-look" key={look.id}>
               <div className="outfit-top">
@@ -65,9 +65,13 @@ export function SavedView({
                   <strong>Incomplete look.</strong>{" "}
                   {missing > 0
                     ? `${missing} saved ${missing === 1 ? "piece is" : "pieces are"} missing from your Closet. Edit the look to replace ${missing === 1 ? "it" : "them"}.`
-                    : unavailable > 0
-                      ? "Some pieces are marked unavailable in your Closet."
-                      : "Choose an available top and bottom or a one-piece outfit, plus shoes."}
+                    : "Choose a top and bottom or a one-piece outfit, plus shoes."}
+                </p>
+              )}
+              {!incomplete && unavailable > 0 && (
+                <p className="context-hint">
+                  <strong>Not available today.</strong>{" "}
+                  {unavailable} {unavailable === 1 ? "piece is" : "pieces are"} marked unavailable in your Closet.
                 </p>
               )}
               <div className="look-items">

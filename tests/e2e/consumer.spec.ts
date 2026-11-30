@@ -1,5 +1,33 @@
 import { test, expect } from "./accounts";
 
+test("retrying an unconfirmed backup saves the existing draft without another copy", async ({ page }) => {
+  let writes = 0;
+  await page.route("**/api/wardrobe", (route) => {
+    if (route.request().method() !== "PUT" || ++writes !== 1) return route.continue();
+    return route.fulfill({ status: 503, json: { error: "Simulated restore outage." } });
+  });
+  await page.goto("/");
+  await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
+  const input = page.getByLabel("Restore backup", { exact: true });
+  const buffer = Buffer.from(JSON.stringify({
+    version: 1, name: "Backup", looks: [],
+    wardrobe: [{ id: "tee", name: "Retry tee", category: "Tops", color: "Navy",
+      brand: "", size: "", image: "👕", reviewed: true }],
+  }));
+  await input.setInputFiles({ name: "first.json", mimeType: "application/json", buffer });
+  await expect(page.getByText(/Simulated restore outage/)).toBeVisible();
+  expect((await (await page.request.get("/api/wardrobe")).json()).wardrobe).toEqual([]);
+
+  await input.setInputFiles({ name: "same-bytes.json", mimeType: "application/json", buffer });
+  await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Restore this backup again?" })).toHaveCount(0);
+  const stored = (await (await page.request.get("/api/wardrobe")).json()).wardrobe;
+  expect(stored).toMatchObject([{ name: "Retry tee" }]);
+  expect(writes).toBe(2);
+  await input.setInputFiles({ name: "renamed.json", mimeType: "application/json", buffer });
+  await expect(page.getByRole("dialog", { name: "Restore this backup again?" })).toBeVisible();
+});
+
 test("older backups require review before importing unlinked saved pieces", async ({ page }) => {
   await page.goto("/");
   const item = (id: string, name: string, category: string) => ({

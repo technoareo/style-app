@@ -37,6 +37,8 @@ export function useStyleStore(user: { id: string; name: string }) {
     // from the human-readable status string, which can change wording freely.
     [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [generation, setGeneration] = useState(0);
+  const backupDigests = useRef(new Set<string>());
+  const pendingBackupDigests = useRef(new Map<string, number>());
   const revision = useRef(0),
     latestGeneration = useRef(0),
     tail = useRef(Promise.resolve()),
@@ -114,7 +116,14 @@ export function useStyleStore(user: { id: string; name: string }) {
         );
         revision.current = result.revision;
         // The server acknowledged everything up to `captured`.
-        if (alive.current) settleWaiters(captured);
+        if (alive.current) {
+          settleWaiters(captured);
+          for (const [digest, queuedAt] of pendingBackupDigests.current) {
+            if (queuedAt > captured) continue;
+            pendingBackupDigests.current.delete(digest);
+            backupDigests.current.add(digest);
+          }
+        }
         if (alive.current && captured === latestGeneration.current) {
           setSpace(result);
           setStatus("All changes saved");
@@ -145,7 +154,14 @@ export function useStyleStore(user: { id: string; name: string }) {
     latestGeneration.current++;
     setGeneration(latestGeneration.current);
     setHasUnsavedChanges(true);
+    return latestGeneration.current;
   }
+  const retrySave = () => {
+    failed.current = false;
+    latestGeneration.current++;
+    setGeneration(latestGeneration.current);
+    setHasUnsavedChanges(true);
+  };
   const addGarment = (g: Garment) =>
     change((s) => ({ ...s, wardrobe: [g, ...s.wardrobe] }));
   const addGarments = (items: Garment[]) =>
@@ -265,7 +281,6 @@ export function useStyleStore(user: { id: string; name: string }) {
       notify(e instanceof Error ? e.message : "Backup could not be exported.");
     }
   };
-  const backupDigests = useRef(new Set<string>());
   const [backupReview, setBackupReview] = useState<{
     data: ReturnType<typeof backupSchema.parse>;
     digest: string;
@@ -289,8 +304,9 @@ export function useStyleStore(user: { id: string; name: string }) {
         wardrobe: [...items, ...latest.current.wardrobe],
         looks: [...looks, ...latest.current.looks],
       });
-      change((s) => ({ ...s, ...merged }));
-      backupDigests.current.add(digest);
+      const queuedAt = change((s) => ({ ...s, ...merged }));
+      if (queuedAt === undefined) return;
+      pendingBackupDigests.current.set(digest, queuedAt);
       setBackupReview(null);
       notify("Backup items added to your account. Saving…");
     } catch {
@@ -306,6 +322,12 @@ export function useStyleStore(user: { id: string; name: string }) {
       const data = backupSchema.parse(JSON.parse(new TextDecoder().decode(buffer)));
       const hash = await crypto.subtle.digest("SHA-256", buffer);
       const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      if (!alive.current) return;
+      if (pendingBackupDigests.current.has(digest)) {
+        if (failed.current) retrySave();
+        notify("This backup already has changes waiting to be saved.");
+        return;
+      }
       const repeat = backupDigests.current.has(digest);
       const ids = new Set(data.wardrobe.map(({ id }) => id));
       if (repeat || data.looks.some((look) => look.items.some((item) => !ids.has(item.id)))) {
@@ -342,12 +364,7 @@ export function useStyleStore(user: { id: string; name: string }) {
     mergeBackup,
     cancelBackupReview: () => setBackupReview(null),
     signOut: () => authClient.signOut(),
-    retrySave: () => {
-      failed.current = false;
-      latestGeneration.current++;
-      setGeneration(latestGeneration.current);
-      setHasUnsavedChanges(true);
-    },
+    retrySave,
   };
 }
 export type StyleStore = ReturnType<typeof useStyleStore>;

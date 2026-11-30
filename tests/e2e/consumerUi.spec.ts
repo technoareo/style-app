@@ -155,8 +155,8 @@ test("a logged outfit appears in Insights and the private export", async ({ page
 });
 
 for (const action of [
-  { button: "Swap it", decision: "swap", swaps: "1", reason: "fit", reasonLabel: "Fit" },
-  { button: "Not today", decision: "skip", swaps: "0", reason: "laundry", reasonLabel: "In the laundry" },
+  { button: "Swap it", decision: "swap", swaps: "1", reason: "fit", reasonLabel: "Fit", piece: "Everyday tee" },
+  { button: "Not today", decision: "skip", swaps: "0", reason: "laundry", reasonLabel: "In the laundry", piece: "Whole outfit" },
 ]) {
   test(`${action.button} saves a reason and updates Insights`, async ({ page }) => {
     await page.goto("/");
@@ -172,11 +172,17 @@ for (const action of [
       response.url().endsWith("/api/feedback") && response.request().method() === "POST",
     );
     await reasons.getByRole("button", { name: action.reasonLabel, exact: true }).click();
+    const pieces = page.getByRole("group", { name: "Which piece?" });
+    await expect(pieces.getByText("Which piece? Optional")).toBeFocused();
+    await pieces.getByRole("button", { name: action.piece, exact: true }).click();
     const response = await saved;
     expect(response.status()).toBe(201);
-    expect(await response.json()).toMatchObject({ decision: action.decision, reason: action.reason });
+    const record = await response.json();
+    expect(record).toMatchObject({ decision: action.decision, reason: action.reason });
+    if (action.decision === "swap") expect(record.itemIds).toContain(record.reasonItemId);
+    else expect(record.reasonItemId).toBeUndefined();
     const exported = await page.request.get("/api/feedback/export");
-    expect((await exported.json()).feedback).toMatchObject([{ decision: action.decision, reason: action.reason }]);
+    expect((await exported.json()).feedback).toEqual([record]);
     await page.getByRole("button", { name: "Insights", exact: true }).click();
     await expect(page.locator("article").filter({ hasText: "style decisions" }).locator("strong")).toHaveText("1");
     await expect(page.locator("article").filter({ hasText: "looks swapped" }).locator("strong")).toHaveText(action.swaps);

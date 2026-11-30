@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
-import { feedbackReasonLabels, feedbackReasonSchema, type FeedbackDecision, type FeedbackReason } from "../domain/feedback";
+import { feedbackReasonLabels, feedbackReasonSchema, itemFeedbackReasons, type FeedbackDecision, type FeedbackReason } from "../domain/feedback";
 import type { Garment } from "../domain/types";
 import type { parseSingaporeWeather } from "../server/singaporeWeather";
 import { ApiError } from "../data/serverRepository";
@@ -23,7 +23,7 @@ type Props = {
   onAddPhotos: () => void;
   onSample: () => void;
   onEdit: (g: Garment) => void;
-  onFeedback: (decision: FeedbackDecision, reason?: FeedbackReason, localDate?: string) => Promise<void>;
+  onFeedback: (decision: FeedbackDecision, reason?: FeedbackReason, localDate?: string, reasonItemId?: string) => Promise<void>;
 };
 
 const OCCASION_WORD: Record<StyleContext["occasion"], string> = {
@@ -72,9 +72,12 @@ export function TodayView({
   const [feedbackError, setFeedbackError] = useState("");
   const [reasonOpen, setReasonOpen] = useState<"swap" | "skip" | "">("");
   const [moreReasons, setMoreReasons] = useState(false);
+  const [piecePrompt, setPiecePrompt] = useState<{ reason: FeedbackReason; signature: string } | null>(null);
+  const pieceHeading = useRef<HTMLSpanElement>(null);
   const openReasons = (decision: "swap" | "skip") => {
     setReasonOpen(decision);
     setMoreReasons(false);
+    setPiecePrompt(null);
   };
   const [logDay, setLogDay] = useState<"today" | "yesterday">("today");
   const [weather, setWeather] = useState<ReturnType<typeof parseSingaporeWeather> & {
@@ -176,13 +179,13 @@ export function TodayView({
     setRehang(true);
     onContext({ ...context, variation: context.variation + offset });
   };
-  const respond = async (decision: FeedbackDecision, reason?: FeedbackReason) => {
+  const respond = async (decision: FeedbackDecision, reason?: FeedbackReason, reasonItemId?: string) => {
     if (submittingFeedback.current || feedback) return;
     submittingFeedback.current = true;
     setFeedbackBusy(true);
     setFeedbackError("");
     try {
-      await onFeedback(decision, reason, localDate);
+      await onFeedback(decision, reason, localDate, reasonItemId);
       setResponses((previous) => ({ ...previous, [feedbackKey]: decision }));
       setReasonOpen("");
       if (decision === "swap" && alternatives.length) choose(alternatives[0].offset);
@@ -198,6 +201,15 @@ export function TodayView({
       submittingFeedback.current = false;
       setFeedbackBusy(false);
     }
+  };
+  const pendingPieceReason = piecePrompt?.signature === currentSignature ? piecePrompt.reason : undefined;
+  useEffect(() => {
+    if (pendingPieceReason) pieceHeading.current?.focus();
+  }, [pendingPieceReason]);
+  const chooseReason = (decision: "swap" | "skip", reason: FeedbackReason) => {
+    if (itemFeedbackReasons.includes(reason)) {
+      setPiecePrompt({ reason, signature: currentSignature });
+    } else void respond(decision, reason);
   };
   const setTemperature = (value: number) => {
     weatherRequest.current?.abort();
@@ -323,10 +335,17 @@ export function TodayView({
               <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => openReasons("swap")}><Shuffle size={16}/> Swap it</button>
               <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => openReasons("skip")}><ThumbsDown size={16}/> Not today</button>
             </div>
-            {reasonOpen && <div className="feedback-reasons" role="group" aria-label="Why did you choose that?">
+            {reasonOpen && pendingPieceReason && <div className="feedback-reasons" role="group" aria-label="Which piece?">
+              <span ref={pieceHeading} tabIndex={-1}>Which piece? Optional</span>
+              {result.items.map((item) => <button type="button" key={item.id} disabled={feedbackBusy}
+                onClick={() => void respond(reasonOpen, pendingPieceReason, item.id)}>{item.name}</button>)}
+              <button type="button" disabled={feedbackBusy} onClick={() => void respond(reasonOpen, pendingPieceReason)}>Whole outfit</button>
+              <button type="button" disabled={feedbackBusy} onClick={() => setPiecePrompt(null)}>Change reason</button>
+            </div>}
+            {reasonOpen && !pendingPieceReason && <div className="feedback-reasons" role="group" aria-label="Why did you choose that?">
               <span>What felt off?</span>
               {commonFeedbackReasons.map((reason) => (
-                <button key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>
+                <button key={reason} disabled={feedbackBusy} onClick={() => chooseReason(reasonOpen, reason)}>
                   {feedbackReasonLabels[reason]}
                 </button>
               ))}
@@ -336,7 +355,7 @@ export function TodayView({
               </button>
               <div id="additional-feedback-reasons" className="additional-feedback-reasons" hidden={!moreReasons}>
                 {feedbackReasonSchema.options.filter((reason) => !commonFeedbackReasons.includes(reason)).map((reason) => (
-                  <button type="button" key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>
+                  <button type="button" key={reason} disabled={feedbackBusy} onClick={() => chooseReason(reasonOpen, reason)}>
                     {feedbackReasonLabels[reason]}
                   </button>
                 ))}

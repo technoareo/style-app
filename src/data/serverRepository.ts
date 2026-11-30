@@ -61,7 +61,7 @@ export async function saveAnalyticsConsent(granted: boolean, userId: string): Pr
 }
 
 export async function sendStyleFeedback(
-  input: Pick<StyleFeedback, "requestId" | "localDate" | "decision" | "itemIds" | "occasion" | "temperature" | "indoorAc"> & { reason?: FeedbackReason },
+  input: Pick<StyleFeedback, "requestId" | "localDate" | "decision" | "itemIds" | "occasion" | "temperature" | "indoorAc" | "reasonItemId"> & { reason?: FeedbackReason },
   userId: string,
 ): Promise<StyleFeedback> {
   return request("/api/feedback", "POST", input, userId);

@@ -182,9 +182,9 @@ function WardrobeApp({
             onAddPhotos={() => setUploadOpen(true)}
             onSample={store.loadSample}
             onEdit={setEditing}
-            onFeedback={async (decision, reason, localDate) => {
+            onFeedback={async (decision, reason, localDate, reasonItemId) => {
               await styleFeedback.record({
-                decision, reason, itemIds: result.items.map((item) => item.id),
+                decision, reason, reasonItemId, itemIds: result.items.map((item) => item.id),
                 occasion: context.occasion, temperature: context.temperature, indoorAc: !!context.indoorAc, localDate,
               });
               store.notify(decision === "wore" ? "Added to your wear history." : "Thanks—your choice was saved.");

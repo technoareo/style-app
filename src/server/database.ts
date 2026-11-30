@@ -497,6 +497,7 @@ CREATE TABLE IF NOT EXISTS style_feedback (
   temperature INTEGER NOT NULL,
   local_date TEXT,
   indoor_ac INTEGER CHECK (indoor_ac IN (0,1)),
+  reason_item_id TEXT,
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS style_feedback_user_created_idx
@@ -529,6 +530,8 @@ CREATE INDEX IF NOT EXISTS analytics_consent_history_user_idx
     db.exec("ALTER TABLE style_feedback ADD COLUMN local_date TEXT");
   if (!feedbackColumns.some((column) => column.name === "indoor_ac"))
     db.exec("ALTER TABLE style_feedback ADD COLUMN indoor_ac INTEGER CHECK (indoor_ac IN (0,1))");
+  if (!feedbackColumns.some((column) => column.name === "reason_item_id"))
+    db.exec("ALTER TABLE style_feedback ADD COLUMN reason_item_id TEXT");
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS style_feedback_user_request_idx
     ON style_feedback(user_id, request_id) WHERE request_id IS NOT NULL;`);
   db.prepare(
@@ -860,7 +863,7 @@ export function applicationMigrationApplied(db: DatabaseSync): boolean {
       tablePresent("field_edits") &&
       tablePresent("consents") &&
       tablePresent("style_feedback") &&
-      ["request_id", "local_date", "indoor_ac"].every((column) => columnExists(db, "style_feedback", column)) &&
+      ["request_id", "local_date", "indoor_ac", "reason_item_id"].every((column) => columnExists(db, "style_feedback", column)) &&
       tablePresent("product_events") &&
       tablePresent("analytics_consent_history") &&
       Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='product_events_retention_idx'").get()) &&

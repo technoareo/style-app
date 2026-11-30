@@ -20,6 +20,7 @@ export const feedbackReasonSchema = z.enum([
   "other",
 ]);
 export type FeedbackReason = z.infer<typeof feedbackReasonSchema>;
+export const itemFeedbackReasons: readonly FeedbackReason[] = ["fit", "sensory", "coverage", "laundry", "unavailable"];
 
 export const feedbackReasonLabels: Record<FeedbackReason, string> = {
   weather: "Weather",
@@ -43,6 +44,7 @@ export const createFeedbackSchema = z.object({
   localDate: z.iso.date(),
   decision: feedbackDecisionSchema,
   reason: feedbackReasonSchema.optional(),
+  reasonItemId: z.string().min(1).max(100).optional(),
   itemIds: z.array(z.string().min(1).max(100)).min(1).max(12)
     .refine((ids) => new Set(ids).size === ids.length, "Each garment can only appear once."),
   occasion: z.enum(["everyday", "work", "evening", "formal"]),
@@ -61,6 +63,16 @@ export const createFeedbackSchema = z.object({
       code: "custom",
       path: ["reason"],
       message: "A worn look does not need a rejection reason.",
+    });
+  }
+  if (value.reasonItemId && (
+    value.decision === "wore" || !value.reason || !itemFeedbackReasons.includes(value.reason) ||
+    !value.itemIds.includes(value.reasonItemId)
+  )) {
+    context.addIssue({
+      code: "custom",
+      path: ["reasonItemId"],
+      message: "Choose a piece from the outfit for this reason.",
     });
   }
 });

@@ -32,6 +32,26 @@ const feedback = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+test("feedback can refer to a selected piece only for an item-specific reason", () => {
+  const db = database();
+  try {
+    assert.throws(() => recordStyleFeedback(db, "alice", feedback({
+      decision: "swap", reason: "fit", reasonItemId: "outside-the-outfit",
+    })));
+    assert.throws(() => recordStyleFeedback(db, "alice", feedback({
+      decision: "skip", reason: "mood", reasonItemId: "top",
+    })));
+    const record = recordStyleFeedback(db, "alice", feedback({
+      decision: "swap", reason: "fit", reasonItemId: "top",
+    }));
+    assert.equal(record.reasonItemId, "top");
+    assert.deepEqual(exportStyleHistory(db, "alice").feedback, [record]);
+    assert.deepEqual(exportStyleHistory(db, "bob").feedback, []);
+  } finally {
+    db.close();
+  }
+});
+
 test("feedback analytics requires opt-in and never duplicates an event on replay", () => {
   const db = database();
   try {

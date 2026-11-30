@@ -56,6 +56,7 @@ test("separate cold-start processes safely share account migrations", async () =
   const older = new DatabaseSync(path.join(directory, "app.db"));
   older.exec(`
     ALTER TABLE style_feedback DROP COLUMN indoor_ac;
+    ALTER TABLE style_feedback DROP COLUMN reason_item_id;
     DROP INDEX product_events_retention_idx;
     DROP TABLE analytics_consent_history;
   `);
@@ -65,6 +66,7 @@ test("separate cold-start processes safely share account migrations", async () =
   const current = new DatabaseSync(path.join(directory, "app.db"));
   try {
     assert.ok(current.prepare("SELECT name FROM pragma_table_info('style_feedback') WHERE name='indoor_ac'").get());
+    assert.ok(current.prepare("SELECT name FROM pragma_table_info('style_feedback') WHERE name='reason_item_id'").get());
     assert.ok(current.prepare("SELECT name FROM pragma_index_list('product_events') WHERE name='product_events_retention_idx'").get());
     assert.ok(current.prepare("SELECT name FROM sqlite_master WHERE name='analytics_consent_history'").get());
   } finally {

@@ -425,7 +425,7 @@ function checkSavedLookLinks(data: PreparedPayload["data"], prior?: PreparedPayl
 export function commitWardrobeSave(
   userId: string,
   prepared: PreparedWardrobeSave,
-  enforceSavedLookLinks = false,
+  options: { allowUnlinkedFixture?: boolean } = {},
 ) {
   const payload =
     prepared !== null && typeof prepared === "object"
@@ -473,7 +473,9 @@ export function commitWardrobeSave(
     const removed = new Set((prior?.wardrobe ?? []).filter((item) =>
       typeof item?.id === "string" && payload.snapshotOnlyIds.has(item.id)).map(({ id }) => id));
     const corrected = removed.size ? stripRemovedLookItems(payload.data, removed) : undefined;
-    if (enforceSavedLookLinks && payload.snapshotOnlyIds.size) {
+    const legacyFixture = options.allowUnlinkedFixture === true &&
+      process.env.NODE_ENV !== "production" && process.env.NODE_TEST_CONTEXT !== undefined;
+    if (!legacyFixture && payload.snapshotOnlyIds.size) {
       checkSavedLookLinks(corrected ?? payload.data, prior);
     }
     const keep = corrected ? references(corrected) : payload.references;

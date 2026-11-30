@@ -46,7 +46,7 @@ export async function PUT(req: NextRequest) {
     // reclamation) is decided inside the one committing transaction below.
     const prepared = prepareWardrobeSave(body);
     return NextResponse.json(
-      await runWriteTransaction(() => commitWardrobeSave(user.id, prepared, true)),
+      await runWriteTransaction(() => commitWardrobeSave(user.id, prepared)),
       { headers: privateHeaders },
     );
   } catch (e) {

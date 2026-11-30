@@ -67,6 +67,12 @@ The 13 backend skips were the real hard-link refusal fallback (hard links worked
 
 Open launch evidence includes Linux CI for the current revision, hosted TLS and SMTP, hosted alert delivery and off-host restore, physical iPhone and Android testing, a held-out single-item recognition benchmark on target hardware, and store beta distribution. The local browser suite exercised controlled recognition responses. It does not establish model accuracy.
 
+## Local retest after saved-look API validation
+
+At application commit `f6a8b64`, the Windows backend rerun had 813 passes, 13 skips and zero failures. The production-package browser rerun had 121 passes and one intentional skip. The separate 300 MB SQLite backup drill completed the copies with zero failed writer statements. In its faster-write phase it recorded one committed write fully inside the copy, below the required two, so the concurrency result is inconclusive.
+
+The 600 MiB rerun passed both tests on the local Windows disk. The 629,993,472-byte database completed the high-frequency run in 21.3 seconds and passed SQLite integrity verification. At an 866 ms writer period, six writes committed entirely within the 5.4-second raw copy and no writer statements failed. The 5-second writer-period run completed its raw copy in 3.9 seconds, so that phase did not demonstrate overlap. Hosted storage and encrypted off-host restore still require separate evidence.
+
 ## Evidence limits
 
 Browser recognition responses in the ordinary suite are controlled. Existing actual vision fixtures cover a shirt, a hoodie, a constructed two-item collage and an empty image; they do not establish accuracy across consumer wardrobes, overlapping garments, accessories or difficult lighting.

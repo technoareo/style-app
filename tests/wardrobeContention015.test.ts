@@ -10,7 +10,7 @@ import { RequestError } from "../src/server/access";
 import { closeDatabases, getDatabase } from "../src/server/database";
 import { settleLocalCapture } from "../src/server/mailOutbox";
 import {
-  commitWardrobeSave,
+  commitWardrobeSave as commit,
   loadWardrobe,
   prepareWardrobeSave,
   readWardrobe,
@@ -68,6 +68,26 @@ after(() => {
 
 const rejectsWith = (status: number) => (error: unknown) =>
   error instanceof RequestError && error.status === status;
+
+// These reclamation fixtures deliberately model historical snapshot-only saves.
+const commitWardrobeSave = (user: string, prepared: PreparedWardrobeSave) =>
+  commit(user, prepared, { allowUnlinkedFixture: true });
+
+test("repository saves enforce Closet links by default", async () => {
+  const user = await newRepositoryUser("strict-default");
+  const photo = addPhoto(user, 0);
+  const invalid = { ...space(0), looks: [look(garment(photo, "Unlinked piece"))] };
+  assert.throws(() => commit(user, prepareWardrobeSave(invalid)), rejectsWith(400));
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = "production";
+  try {
+    assert.throws(() => commitWardrobeSave(user, prepareWardrobeSave(invalid)), rejectsWith(400));
+  } finally {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
+  assert.equal(storedRow(user), undefined);
+});
 
 test("an older client's Closet removal prunes saved references and preserves shared photos", async () => {
   const user = await newRepositoryUser("look-removal");

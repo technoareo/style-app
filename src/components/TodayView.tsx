@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
-import type { FeedbackDecision, FeedbackReason } from "../domain/feedback";
+import { feedbackReasonLabels, feedbackReasonSchema, type FeedbackDecision, type FeedbackReason } from "../domain/feedback";
 import type { Garment } from "../domain/types";
 import type { parseSingaporeWeather } from "../server/singaporeWeather";
 import { ApiError } from "../data/serverRepository";
@@ -317,7 +317,11 @@ export function TodayView({
             </div>
             {reasonOpen && <div className="feedback-reasons" role="group" aria-label="Why did you choose that?">
               <span>What felt off?</span>
-              {(["weather","occasion","comfort","colour","repeat","unavailable","other"] as FeedbackReason[]).map((reason) => <button key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>{reason === "repeat" ? "Too repetitive" : reason[0].toUpperCase() + reason.slice(1)}</button>)}
+              {feedbackReasonSchema.options.map((reason) => (
+                <button key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>
+                  {feedbackReasonLabels[reason]}
+                </button>
+              ))}
             </div>}
           </div>}
           {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}

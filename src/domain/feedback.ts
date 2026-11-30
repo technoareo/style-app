@@ -7,12 +7,36 @@ export const feedbackReasonSchema = z.enum([
   "weather",
   "occasion",
   "comfort",
+  "fit",
+  "temperature",
+  "coverage",
+  "sensory",
+  "formality",
+  "laundry",
+  "mood",
   "colour",
   "repeat",
   "unavailable",
   "other",
 ]);
 export type FeedbackReason = z.infer<typeof feedbackReasonSchema>;
+
+export const feedbackReasonLabels: Record<FeedbackReason, string> = {
+  weather: "Weather",
+  occasion: "Occasion",
+  comfort: "Comfort",
+  fit: "Fit",
+  temperature: "Too warm or cold",
+  coverage: "Coverage",
+  sensory: "Fabric feel",
+  formality: "Formality",
+  laundry: "In the laundry",
+  mood: "Mood",
+  colour: "Colour",
+  repeat: "Too repetitive",
+  unavailable: "Unavailable",
+  other: "Other",
+};
 
 export const createFeedbackSchema = z.object({
   requestId: z.string().uuid(),

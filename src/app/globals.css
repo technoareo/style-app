@@ -1180,6 +1180,25 @@ input[type="checkbox"] {
 .feedback-reasons button { padding: .42rem .68rem; font-size: .82rem; }
 .additional-feedback-reasons:not([hidden]) { display: flex; flex-wrap: wrap; gap: .55rem; width: 100%; }
 .feedback-error { color: #8f263e; font-weight: 700; margin: .65rem 0 0; }
+/* Explicit, dismissible Closet change offered after saved laundry feedback. */
+.laundry-offer {
+  margin-top: .75rem;
+  padding: .85rem 1rem;
+  border: 1.5px dashed var(--basting);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.laundry-offer p { margin: 0 0 .5rem; }
+.laundry-offer > p:first-child { font-weight: 650; }
+.laundry-offer > div { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.laundry-offer button { min-height: 44px; min-width: 44px; }
+.laundry-offer button:disabled { opacity: .6; cursor: wait; }
+.laundry-status { margin: .65rem 0 0; color: var(--ink); font-weight: 600; }
+.laundry-status:empty { display: none; }
+.laundry-return { min-height: 44px; min-width: 44px; text-align: left; }
+.laundry-offer:focus-within, .laundry-status:focus { outline: none; }
+.laundry-offer [tabindex="-1"]:focus, .laundry-status:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
 .daily-feedback .feedback-day { margin-bottom: .65rem; gap: .35rem; }
 .feedback-day button { border: 1px solid rgba(35,32,28,.15); border-radius: 999px; background: #fff; padding: .35rem .7rem; }
 .feedback-day button[aria-pressed="true"] { background: #3d1836; color: #fff; border-color: #3d1836; }

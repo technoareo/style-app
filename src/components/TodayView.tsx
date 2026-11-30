@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
 import { feedbackReasonLabels, feedbackReasonSchema, itemFeedbackReasons, type FeedbackDecision, type FeedbackReason } from "../domain/feedback";
-import type { Garment } from "../domain/types";
+import { isGarmentUnavailable, type Garment, type LaundryOutcome } from "../domain/types";
 import type { parseSingaporeWeather } from "../server/singaporeWeather";
 import { ApiError } from "../data/serverRepository";
 import {
@@ -23,6 +23,8 @@ type Props = {
   onAddPhotos: () => void;
   onSample: () => void;
   onEdit: (g: Garment) => void;
+  /** Explicit Closet change after laundry feedback. Never called by logging feedback itself. */
+  onMarkLaundry: (garmentId: string) => Promise<LaundryOutcome>;
   onFeedback: (decision: FeedbackDecision, reason?: FeedbackReason, localDate?: string, reasonItemId?: string) => Promise<void>;
 };
 
@@ -62,6 +64,7 @@ export function TodayView({
   onAddPhotos,
   onSample,
   onEdit,
+  onMarkLaundry,
   onFeedback,
 }: Props) {
   const [rehang, setRehang] = useState(false);
@@ -74,6 +77,23 @@ export function TodayView({
   const [moreReasons, setMoreReasons] = useState(false);
   const [piecePrompt, setPiecePrompt] = useState<{ reason: FeedbackReason; signature: string } | null>(null);
   const pieceHeading = useRef<HTMLSpanElement>(null);
+  // Offered only after laundry feedback for one specific piece was saved. It is
+  // keyed by that piece, not by the outfit, so Swap changing the outfit keeps it.
+  const [laundryOffer, setLaundryOffer] = useState<{ itemId: string; name: string } | null>(null);
+  const [laundryMessage, setLaundryMessage] = useState("");
+  // The piece we just marked, so Today can offer a way back to its Closet editor.
+  const [laundryDone, setLaundryDone] = useState<string | null>(null);
+  const [laundryBusy, setLaundryBusy] = useState(false);
+  const laundryInFlight = useRef(false);
+  const laundryHeading = useRef<HTMLParagraphElement>(null);
+  const laundryStatus = useRef<HTMLParagraphElement>(null);
+  const offerItemId = laundryOffer?.itemId;
+  useEffect(() => {
+    if (offerItemId) laundryHeading.current?.focus();
+  }, [offerItemId]);
+  useEffect(() => {
+    if (laundryMessage) laundryStatus.current?.focus();
+  }, [laundryMessage]);
   const openReasons = (decision: "swap" | "skip") => {
     setReasonOpen(decision);
     setMoreReasons(false);
@@ -186,6 +206,15 @@ export function TodayView({
     setFeedbackError("");
     try {
       await onFeedback(decision, reason, localDate, reasonItemId);
+      // Only saved laundry feedback about one piece offers the Closet change.
+      const laundryPiece = decision !== "wore" && reason === "laundry" && reasonItemId
+        ? result.items.find((item) => item.id === reasonItemId)
+        : undefined;
+      if (laundryPiece) {
+        setLaundryOffer({ itemId: laundryPiece.id, name: laundryPiece.name });
+        setLaundryMessage("");
+        setLaundryDone(null);
+      }
       setResponses((previous) => ({ ...previous, [feedbackKey]: decision }));
       setReasonOpen("");
       if (decision === "swap" && alternatives.length) choose(alternatives[0].offset);
@@ -202,6 +231,47 @@ export function TodayView({
       setFeedbackBusy(false);
     }
   };
+  const offeredPiece = laundryOffer
+    ? wardrobe.find((item) => item.id === laundryOffer.itemId)
+    : undefined;
+  // While our own write is in flight the optimistic update already made the piece
+  // unavailable; keep the "ready" markup (buttons disabled) so a stale-state
+  // Dismiss never appears or becomes clickable mid-save.
+  const offerState = !laundryOffer
+    ? undefined
+    : laundryBusy ? "ready"
+    : !offeredPiece ? "missing" : isGarmentUnavailable(offeredPiece) ? "unavailable" : "ready";
+  const markLaundry = async () => {
+    if (!laundryOffer || laundryInFlight.current) return;
+    laundryInFlight.current = true;
+    setLaundryBusy(true);
+    const { itemId, name } = laundryOffer;
+    let message: string;
+    let done: string | null = null;
+    try {
+      const outcome = await onMarkLaundry(itemId);
+      if (outcome === "marked") done = itemId;
+      message = outcome === "marked"
+        ? `${name} is marked as laundry and saved. It stays out of outfits and shows as Unavailable in Closet until you make it available again.`
+        : outcome === "missing"
+          ? `${name} is no longer in your Closet, so nothing changed.`
+          : `${name} was already unavailable, so nothing changed.`;
+    } catch {
+      message = `Marking ${name} as laundry was not saved. If a Retry save notice is shown, use it to try again.`;
+    } finally {
+      laundryInFlight.current = false;
+      setLaundryBusy(false);
+    }
+    setLaundryOffer(null);
+    setLaundryDone(done);
+    setLaundryMessage(message);
+  };
+  const dismissLaundry = () => {
+    setLaundryOffer(null);
+    setLaundryDone(null);
+    setLaundryMessage("Closet left unchanged.");
+  };
+  const doneGarment = laundryDone ? wardrobe.find((item) => item.id === laundryDone) : undefined;
   const pendingPieceReason = piecePrompt?.signature === currentSignature ? piecePrompt.reason : undefined;
   useEffect(() => {
     if (pendingPieceReason) pieceHeading.current?.focus();
@@ -362,6 +432,41 @@ export function TodayView({
               </div>
             </div>}
           </div>}
+          {laundryOffer && <div className="laundry-offer" role="group" aria-labelledby="laundry-offer-title">
+            <p id="laundry-offer-title" ref={laundryHeading} tabIndex={-1}>
+              Your feedback about {laundryOffer.name} is saved. Your Closet hasn’t changed.
+            </p>
+            {offerState === "ready" ? (
+              <>
+                <p id="laundry-offer-hint">Keep it out of outfits until it’s clean?</p>
+                <div>
+                  <button type="button" className="outline-button" disabled={laundryBusy}
+                    aria-describedby="laundry-offer-title laundry-offer-hint"
+                    onClick={() => void markLaundry()}>
+                    {laundryBusy ? "Saving…" : "Mark as laundry"}
+                  </button>
+                  <button type="button" className="text-link" disabled={laundryBusy} onClick={dismissLaundry}>
+                    Not now
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p>{offerState === "missing"
+                  ? "This piece is no longer in your Closet."
+                  : "This piece is already unavailable in your Closet."}</p>
+                <div>
+                  <button type="button" className="text-link" onClick={dismissLaundry}>Dismiss</button>
+                </div>
+              </>
+            )}
+          </div>}
+          <p className="laundry-status" role="status" tabIndex={-1} ref={laundryStatus}>{laundryMessage}</p>
+          {doneGarment && isGarmentUnavailable(doneGarment) && (
+            <button type="button" className="text-link laundry-return" onClick={() => onEdit(doneGarment)}>
+              Open {doneGarment.name} to make it available again
+            </button>
+          )}
           {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}
 
           {!result.complete && (

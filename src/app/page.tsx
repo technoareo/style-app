@@ -182,6 +182,7 @@ function WardrobeApp({
             onAddPhotos={() => setUploadOpen(true)}
             onSample={store.loadSample}
             onEdit={setEditing}
+            onMarkLaundry={store.markGarmentLaundry}
             onFeedback={async (decision, reason, localDate, reasonItemId) => {
               await styleFeedback.record({
                 decision, reason, reasonItemId, itemIds: result.items.map((item) => item.id),

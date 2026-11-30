@@ -1,7 +1,12 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { starterWardrobe } from "../domain/starter";
-import type { Garment, SavedLook } from "../domain/types";
+import {
+  isGarmentUnavailable,
+  type Garment,
+  type LaundryOutcome,
+  type SavedLook,
+} from "../domain/types";
 import { backupSchema } from "../domain/backup";
 import {
   loadAccountWardrobe,
@@ -208,6 +213,35 @@ export function useStyleStore(user: { id: string; name: string }) {
       ...s,
       wardrobe: s.wardrobe.map((x) => (x.id === g.id ? g : x)),
     }));
+  /**
+   * Explicit "Mark as laundry". Re-checks the current wardrobe at call time, so
+   * a piece that was removed, archived or already made unavailable is left
+   * alone. Uses the same change/save pipeline as other wardrobe edits (serial
+   * writes, revision conflicts keep the draft and show Retry save) and resolves
+   * only after the server acknowledged the save. Sets the same `available`
+   * flag the Closet editor's "Available to wear" checkbox controls, so the
+   * piece can be returned from Closet.
+   */
+  const markGarmentLaundry = (id: string) =>
+    new Promise<LaundryOutcome>((resolve, reject) => {
+      if (!ready || !alive.current)
+        return reject(new Error("Your wardrobe is not open for saving."));
+      const current = latest.current.wardrobe.find((g) => g.id === id);
+      if (!current) return resolve("missing");
+      if (isGarmentUnavailable(current)) return resolve("unavailable");
+      failed.current = false;
+      change((s) => ({
+        ...s,
+        wardrobe: s.wardrobe.map((g) =>
+          g.id === id && !isGarmentUnavailable(g) ? { ...g, available: false } : g,
+        ),
+      }));
+      waiters.current.push({
+        generation: latestGeneration.current,
+        resolve: () => resolve("marked"),
+        reject,
+      });
+    });
   const removeGarment = (id: string) =>
     change((s) => ({
       ...s,
@@ -353,6 +387,7 @@ export function useStyleStore(user: { id: string; name: string }) {
     addGarments,
     commitGarments,
     updateGarment,
+    markGarmentLaundry,
     removeGarment,
     saveLook,
     updateLook,

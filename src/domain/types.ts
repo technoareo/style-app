@@ -50,5 +50,11 @@ export type Space = {
   looks?: SavedLook[];
 };
 
-export const isPhoto = (image: string) =>
+/** True when a piece is already out of rotation (flag, laundry, loaned, repair or archived). */
+export const isGarmentUnavailable = (g: Pick<Garment, "available" | "status">) =>
+  g.available === false || (g.status !== undefined && g.status !== "available");
+
+export type LaundryOutcome = "marked" | "missing" | "unavailable";
+
+export const isPhoto =(image: string) =>
   image.startsWith("data:") || /^\/api\/photos\/[a-zA-Z0-9-]+$/.test(image);

@@ -1,4 +1,5 @@
 import type { Garment } from "./types";
+import { combinationPenalty, pieceMemoryPoints, type WardrobeMemory } from "./memory";
 export type Season = NonNullable<Garment["seasons"]>[number];
 export type StyleContext = {
   occasion: "everyday" | "work" | "evening" | "formal";
@@ -9,6 +10,8 @@ export type StyleContext = {
   season?: Season | "any";
   /** Private wear counts used to favour variety; hard occasion/season rules still win. */
   rotationCounts?: Record<string, number>;
+  /** Snapshot of recent private feedback; only ever lowers a score, never overrides a hard rule. */
+  memory?: WardrobeMemory;
 };
 /**
  * How well the main pieces (everything except a cold-weather layer) are
@@ -172,16 +175,28 @@ const formalityPoints = (g: Garment, context: StyleContext) =>
     : g.formality === "casual"
       ? 3
       : 0;
+/** Wear count for a piece. Own properties only: an id like "constructor" must not read inherited members. */
+const wornCount = (counts: StyleContext["rotationCounts"], id: string) =>
+  counts && Object.hasOwn(counts, id) ? counts[id] : 0;
 /** Straightforward reference score of a set of pieces; the fast search below must agree with it. */
-export function scoreItems(items: Garment[], context: StyleContext) {
+export function scoreItems(
+  items: Garment[],
+  context: StyleContext,
+  options: { combinations?: boolean } = {},
+) {
   return {
     ...sumFit(items, context),
     score:
       colorScore(items) +
       items.reduce(
-        (sum, g) => sum + formalityPoints(g, context) - Math.min(6, (context.rotationCounts?.[g.id] ?? 0) * 2),
+        (sum, g) =>
+          sum +
+          formalityPoints(g, context) -
+          Math.min(6, wornCount(context.rotationCounts, g.id) * 2) -
+          pieceMemoryPoints(context.memory, g.id),
         0,
-      ),
+      ) -
+      (options.combinations === false ? 0 : combinationPenalty(items.map((g) => g.id), context.memory)),
   };
 }
 
@@ -193,6 +208,7 @@ type Info = Fit & {
   color: string;
   patterned: boolean;
   rotation: number;
+  memory: number;
 };
 const infoOf = (g: Garment, context: StyleContext): Info => ({
   ...fitOf(g, context),
@@ -201,22 +217,30 @@ const infoOf = (g: Garment, context: StyleContext): Info => ({
   colored: !!g.color && !neutral(g.color),
   color: g.color.toLowerCase(),
   patterned: !!g.pattern && !/solid|plain|unknown/i.test(g.pattern),
-  rotation: Math.min(6, (context.rotationCounts?.[g.id] ?? 0) * 2),
+  rotation: Math.min(6, wornCount(context.rotationCounts, g.id) * 2),
+  memory: pieceMemoryPoints(context.memory, g.id),
 });
 type Base = Fit & {
   items: Garment[];
   key: string;
+  /** Collision-free identity of the base's pieces by slot (ids may contain any character). */
+  id: string;
   form: number;
   colored: number;
   firstColor: string;
   mixed: boolean;
   patterned: number;
   rotation: number;
+  memory: number;
 };
+/** JSON of a typed [slot, id] array per piece: unambiguous, unlike joining ids with a comma. */
+const identityOf = (pieces: readonly Garment[]) =>
+  JSON.stringify(pieces.map((g) => [categorySlot(g.category), g.id]));
 const baseOf = (parts: Info[]): Base => {
   const base: Base = {
     items: parts.map((p) => p.g),
     key: parts.map((p) => p.g.id).join(),
+    id: identityOf(parts.map((p) => p.g)),
     hit: 0,
     miss: 0,
     near: 0,
@@ -226,6 +250,7 @@ const baseOf = (parts: Info[]): Base => {
     mixed: false,
     patterned: 0,
     rotation: 0,
+    memory: 0,
   };
   for (const p of parts) {
     base.hit += p.hit;
@@ -233,6 +258,7 @@ const baseOf = (parts: Info[]): Base => {
     base.near += p.near;
     base.form += p.form;
     base.rotation += p.rotation;
+    base.memory += p.memory;
     if (p.patterned) base.patterned += 1;
     if (p.colored) {
       if (!base.colored) base.firstColor = p.color;
@@ -244,7 +270,13 @@ const baseOf = (parts: Info[]): Base => {
 };
 /** Optional counters for tests: how many pairs were scanned and the most entries ever held at once. */
 export type SearchStats = { examined: number; maxRetained: number };
-type Entry = Fit & { base: Base; shoe: Info; score: number; key: string };
+type Entry = Fit & { base: Base; shoe: Info; score: number; key: string; memory: number };
+/** base identity -> shoe id -> points, for exact recorded combinations that can occur right now. */
+type ComboIndex = Map<string, Map<string, number>>;
+/** True when the memory penalty, not the outfit's own merit, put MIN_VARIETY clean outfits ahead of it. */
+const decisivelyDemoted = (o: Entry, clean: readonly Entry[]) =>
+  o.memory > 0 &&
+  clean.filter((c) => c.score > o.score && c.score <= o.score + o.memory).length >= MIN_VARIETY;
 const keyOf = (base: Base, shoe: Info) => `${base.key},${shoe.g.id}`;
 
 /**
@@ -257,6 +289,7 @@ function bestOutfits(
   shoes: Info[],
   limit: number,
   stats?: SearchStats,
+  combos?: ComboIndex,
 ): Entry[] {
   const top: Entry[] = [];
   // Negative: the candidate ranks ahead of `o`. The key is only built on a full tie.
@@ -275,6 +308,7 @@ function bestOutfits(
     o.score - score ||
     keyOf(base, shoe).localeCompare(o.key);
   for (const base of bases) {
+    const comboByShoe = combos?.get(base.id);
     for (const shoe of shoes) {
       if (stats) stats.examined += 1;
       const miss = base.miss + shoe.miss;
@@ -285,13 +319,16 @@ function bestOutfits(
         base.mixed ||
         (base.colored > 0 && shoe.colored && shoe.color !== base.firstColor);
       const patterned = base.patterned + (shoe.patterned ? 1 : 0);
+      // Piece penalties are per base/shoe; an exact recorded combination adds its own.
+      const memory = base.memory + shoe.memory + (comboByShoe?.get(shoe.g.id) ?? 0);
       const score =
         (coloredCount <= 1 ? 8 : mixed ? -3 : 5) -
         Math.max(0, patterned - 1) * 4 +
         base.form +
         shoe.form -
         base.rotation -
-        shoe.rotation;
+        shoe.rotation -
+        memory;
       if (
         top.length === limit &&
         compare(top[limit - 1], miss, hit, near, score, base, shoe) >= 0
@@ -311,6 +348,7 @@ function bestOutfits(
         near,
         score,
         key: keyOf(base, shoe),
+        memory,
       });
       if (stats) stats.maxRetained = Math.max(stats.maxRetained, top.length);
       if (top.length > limit) top.pop();
@@ -359,6 +397,61 @@ function candidateGroups(wardrobe: Garment[], context: StyleContext) {
   return groups;
 }
 type Groups = ReturnType<typeof candidateGroups>;
+/**
+ * The layer buildLook adds for the weather (or air-conditioning) for a chosen
+ * set of main pieces. Scored without recorded combinations so that resolving
+ * those combinations below can ask the same question without circularity.
+ */
+function chooseLayer(groups: Groups, core: Garment[], context: StyleContext): Garment | undefined {
+  if (!(context.temperature < LAYER_BELOW || context.indoorAc)) return undefined;
+  return groups("layer")
+    .filter(({ g, miss }) =>
+      !context.indoorAc || context.temperature < LAYER_BELOW ||
+      (g.warmth !== "warm" && miss === 0),
+    )
+    .map((p) => ({ p, score: scoreItems([...core, p.g], context, { combinations: false }).score }))
+    .sort((a, b) => byFit(a.p, b.p) || b.score - a.score)[0]?.p.g;
+}
+/**
+ * Recorded whole-outfit combinations that can occur right now, indexed by
+ * their main-piece base and shoe so the ranking loop does an O(1) lookup with
+ * no allocation. A recorded set only counts when it is exactly what would be
+ * shown today: the same main pieces and the same weather layer (or none).
+ */
+function resolveCombinations(
+  wardrobe: Garment[],
+  groups: Groups,
+  context: StyleContext,
+): ComboIndex | undefined {
+  const recorded = context.memory?.combinations;
+  if (!recorded?.length) return undefined;
+  const byId = new Map(wardrobe.map((g) => [g.id, g]));
+  let index: ComboIndex | undefined;
+  for (const combination of recorded) {
+    const pieces = combination.itemIds.map((id) => byId.get(id));
+    if (pieces.some((piece) => !piece)) continue;
+    const all = pieces as Garment[];
+    const slot = (name: string) => all.filter((g) => categorySlot(g.category) === name);
+    const layers = slot("layer");
+    const [tops, bottoms, ones, shoes] = [slot("top"), slot("bottom"), slot("onepiece"), slot("shoes")];
+    const shaped =
+      layers.length <= 1 &&
+      shoes.length === 1 &&
+      all.length === layers.length + shoes.length + tops.length + bottoms.length + ones.length &&
+      ((ones.length === 1 && !tops.length && !bottoms.length) ||
+        (!ones.length && tops.length === 1 && bottoms.length === 1));
+    if (!shaped) continue;
+    const mainPieces = ones.length ? ones : [tops[0], bottoms[0]];
+    const baseKey = identityOf(mainPieces);
+    const core = [...mainPieces, shoes[0]];
+    if ((chooseLayer(groups, core, context)?.id ?? "") !== (layers[0]?.id ?? "")) continue;
+    index ??= new Map();
+    const row = index.get(baseKey) ?? new Map<string, number>();
+    row.set(shoes[0].id, Math.max(row.get(shoes[0].id) ?? 0, combination.points));
+    index.set(baseKey, row);
+  }
+  return index;
+}
 function baseList(groups: Groups) {
   const bases: Base[] = groups("onepiece").map((p) => baseOf([p]));
   const bottoms = groups("bottom");
@@ -380,7 +473,7 @@ export function rankOutfits(
   const bases = baseList(groups);
   const shoes = groups("shoes");
   if (!bases.length || !shoes.length) return [];
-  return bestOutfits(bases, shoes, limit, stats).map((o) => [
+  return bestOutfits(bases, shoes, limit, stats, resolveCombinations(wardrobe, groups, context)).map((o) => [
     ...o.base.items.map((g) => g.id),
     o.shoe.g.id,
   ]);
@@ -415,7 +508,13 @@ export function buildLook(
       missingPieces,
     };
   }
-  const options = bestOutfits(bases, shoes, VARIATION_POOL);
+  const options = bestOutfits(
+    bases,
+    shoes,
+    VARIATION_POOL,
+    undefined,
+    resolveCombinations(wardrobe, groups, context),
+  );
   // Variation walks the strongest relevance tier first. Only when that tier has
   // fewer than MIN_VARIETY outfits does it continue into the next-strongest, so
   // it never skips a stronger tier and never reaches a mismatched outfit while
@@ -426,9 +525,19 @@ export function buildLook(
     const tier = free.filter(
       (o) => o.hit === free[i].hit && o.near === free[i].near,
     );
+    // Recent private feedback is a bounded score penalty, so it reorders the
+    // tier. It only removes an outfit from the first tier's walk when the
+    // penalty itself was decisive: at least MIN_VARIETY penalty-free outfits
+    // that it would otherwise have matched or beaten now outscore it. A
+    // large score lead is never overturned this way (a piece's penalty is
+    // capped at MEMORY_MAX_PIECE_POINTS, a whole combination's at MEMORY_POINTS).
+    const clean = tier.filter((o) => !o.memory);
+    const usable = pool.length
+      ? tier
+      : tier.filter((o) => !decisivelyDemoted(o, clean));
     // The first tier is used whole; later tiers only top the pool up to MIN_VARIETY.
     pool.push(
-      ...(pool.length ? tier.slice(0, MIN_VARIETY - pool.length) : tier),
+      ...(pool.length ? usable.slice(0, MIN_VARIETY - pool.length) : usable),
     );
     i += tier.length;
   }
@@ -445,13 +554,7 @@ export function buildLook(
   ];
   let layer: Garment | undefined;
   if (context.temperature < LAYER_BELOW || context.indoorAc) {
-    layer = groups("layer")
-      .filter(({ g, miss }) =>
-        !context.indoorAc || context.temperature < LAYER_BELOW ||
-        (g.warmth !== "warm" && miss === 0),
-      )
-      .map((p) => ({ p, score: scoreItems([...core, p.g], context).score }))
-      .sort((a, b) => byFit(a.p, b.p) || b.score - a.score)[0]?.p.g;
+    layer = chooseLayer(groups, core, context);
     if (layer) {
       choice.push(layer);
       if (context.indoorAc && context.temperature >= LAYER_BELOW) {

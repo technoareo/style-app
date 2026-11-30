@@ -90,3 +90,35 @@ export type StyleInsights = {
   wornItemIds: Record<string, number>;
   recent: StyleFeedback[];
 };
+
+/** The server returns at most this many entries in `recent`. */
+export const RECENT_FEEDBACK_LIMIT = 12;
+
+/**
+ * Read-your-writes: puts an entry the server has acknowledged into an insights
+ * snapshot that may have been read before it was saved. A snapshot that already
+ * contains the entry is returned unchanged, so applying it twice is harmless.
+ */
+export function withSavedFeedback(insights: StyleInsights, saved: StyleFeedback): StyleInsights {
+  if (insights.recent.some((entry) => entry.id === saved.id)) return insights;
+  const wornItemIds = { ...insights.wornItemIds };
+  if (saved.decision === "wore")
+    for (const id of new Set(saved.itemIds)) {
+      // Item ids are arbitrary text: read and write own properties only, so
+      // "constructor" or "__proto__" can neither read an inherited value nor
+      // reach the prototype.
+      const count = Object.hasOwn(wornItemIds, id) ? wornItemIds[id] : 0;
+      Object.defineProperty(wornItemIds, id, { value: count + 1, enumerable: true, writable: true, configurable: true });
+    }
+  const recent = [saved, ...insights.recent]
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id))
+    .slice(0, RECENT_FEEDBACK_LIMIT);
+  return {
+    totalDecisions: insights.totalDecisions + 1,
+    outfitsWorn: insights.outfitsWorn + (saved.decision === "wore" ? 1 : 0),
+    swaps: insights.swaps + (saved.decision === "swap" ? 1 : 0),
+    skips: insights.skips + (saved.decision === "skip" ? 1 : 0),
+    wornItemIds,
+    recent,
+  };
+}

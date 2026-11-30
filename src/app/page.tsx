@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, UserRound } from "lucide-react";
 import { ItemEditor } from "../components/ItemEditor";
 import { AccountDialog } from "../components/AccountDialog";
@@ -15,6 +15,7 @@ import { AnalysisBanner } from "../components/AnalysisBanner";
 import { BackupLookReview } from "../components/BackupLookReview";
 import { useAnalysisJobs } from "../hooks/useAnalysisJobs";
 import { buildLook, type StyleContext } from "../domain/outfit";
+import { deriveWardrobeMemory } from "../domain/memory";
 import type { Garment } from "../domain/types";
 import { useStyleStore } from "../hooks/useStyleStore";
 import { useStyleFeedback } from "../hooks/useStyleFeedback";
@@ -77,9 +78,31 @@ function WardrobeApp({
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [store.hasUnsavedChanges]);
+  // Recommendations use a snapshot of the private style history, not the live
+  // value: saving feedback refreshes Insights, and the look, alternatives and
+  // chosen swap must not move under someone mid-interaction. The snapshot is
+  // retaken only at a clear boundary: first load of the history, a new plan
+  // (occasion, season, temperature, air-conditioning), or returning to Today.
+  // (Reloading starts a new visit and loads the saved history again.)
+  const insightsRef = useRef(styleFeedback.insights);
+  insightsRef.current = styleFeedback.insights;
+  const [todayVisit, setTodayVisit] = useState(0);
+  const history = useMemo(
+    () => ({
+      rotationCounts: insightsRef.current.wornItemIds,
+      memory: deriveWardrobeMemory(
+        insightsRef.current.recent,
+        { occasion: context.occasion, temperature: context.temperature, indoorAc: context.indoorAc },
+        Date.now(),
+      ),
+    }),
+    // The refs are read on purpose: only these boundaries retake the snapshot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [context.occasion, context.season, context.temperature, context.indoorAc, todayVisit, styleFeedback.loading],
+  );
   const result = useMemo(
-    () => buildLook(store.wardrobe, { ...context, rotationCounts: styleFeedback.insights.wornItemIds }),
-    [store.wardrobe, context, styleFeedback.insights.wornItemIds],
+    () => buildLook(store.wardrobe, { ...context, rotationCounts: history.rotationCounts, memory: history.memory }),
+    [store.wardrobe, context, history],
   );
   const collectionLabel = store.profileName
     ? `${store.profileName}’s collection`
@@ -109,6 +132,7 @@ function WardrobeApp({
       setUploadOpen(true);
       return;
     }
+    if (next === "Today" && tab !== "Today") setTodayVisit((visit) => visit + 1);
     setTab(next);
   };
   if (!store.ready)
@@ -167,7 +191,8 @@ function WardrobeApp({
             wardrobe={store.wardrobe}
             result={result}
             context={context}
-            rotationCounts={styleFeedback.insights.wornItemIds}
+            rotationCounts={history.rotationCounts}
+            memory={history.memory}
             onContext={setContext}
             onSave={() =>
               store.saveLook(

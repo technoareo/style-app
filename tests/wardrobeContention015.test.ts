@@ -78,13 +78,15 @@ test("repository saves enforce Closet links by default", async () => {
   const photo = addPhoto(user, 0);
   const invalid = { ...space(0), looks: [look(garment(photo, "Unlinked piece"))] };
   assert.throws(() => commit(user, prepareWardrobeSave(invalid)), rejectsWith(400));
-  const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
+  // NODE_ENV is typed readonly; same cast as tests/localEnv018.test.ts.
+  const env = process.env as Record<string, string | undefined>;
+  const previous = env.NODE_ENV;
+  env.NODE_ENV = "production";
   try {
     assert.throws(() => commitWardrobeSave(user, prepareWardrobeSave(invalid)), rejectsWith(400));
   } finally {
-    if (previous === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = previous;
+    if (previous === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = previous;
   }
   assert.equal(storedRow(user), undefined);
 });

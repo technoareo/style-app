@@ -10,6 +10,7 @@ import {
   type LookResult,
   type StyleContext,
 } from "../domain/outfit";
+import { hasMemory, memoryExplanations, type WardrobeMemory } from "../domain/memory";
 import { GarmentThumb } from "./GarmentThumb";
 import { LookRack } from "./LookRack";
 import { WardrobeCard } from "./WardrobeCard";
@@ -18,6 +19,8 @@ type Props = {
   result: LookResult;
   context: StyleContext;
   rotationCounts: StyleContext["rotationCounts"];
+  /** Snapshot of recent feedback used for this screen's recommendations (see page.tsx). */
+  memory: WardrobeMemory;
   onContext: Dispatch<SetStateAction<StyleContext>>;
   onSave: () => void;
   onAddPhotos: () => void;
@@ -59,6 +62,7 @@ export function TodayView({
   result,
   context,
   rotationCounts,
+  memory,
   onContext,
   onSave,
   onAddPhotos,
@@ -185,6 +189,7 @@ export function TodayView({
       const look = buildLook(wardrobe, {
         ...context,
         rotationCounts,
+        memory,
         variation: context.variation + offset,
       });
       const key = signature(look.items);
@@ -193,7 +198,18 @@ export function TodayView({
       found.push({ offset, look });
     }
     return found;
-  }, [wardrobe, context, rotationCounts, result.complete, currentSignature]);
+  }, [wardrobe, context, rotationCounts, memory, result.complete, currentSignature]);
+
+  // Said only when it is true: the same plan without recent feedback would have
+  // shown a different look. The causes named are the baseline pieces or the exact
+  // combination that the feedback really demoted.
+  const memoryNotes = useMemo(() => {
+    if (!result.complete || !hasMemory(memory)) return [];
+    const baseline = buildLook(wardrobe, { ...context, rotationCounts, memory: undefined });
+    if (!baseline.complete || signature(baseline.items) === currentSignature) return [];
+    const names = new Map(wardrobe.map((g) => [g.id, g.name]));
+    return memoryExplanations(baseline.items.map((g) => g.id), memory, (id) => names.get(id) ?? "That piece");
+  }, [wardrobe, context, rotationCounts, memory, result.complete, currentSignature]);
 
   const choose = (offset: number) => {
     setRehang(true);
@@ -613,6 +629,18 @@ export function TodayView({
             <p className="styling-warning" role="status">
               {warning}
             </p>
+          )}
+
+          {memoryNotes.length > 0 && (
+            <div className="styling-note memory-note">
+              <Sparkles size={16} aria-hidden="true" />
+              <div>
+                <b>Shaped by your recent feedback</b>
+                {memoryNotes.map((note) => (
+                  <p key={note}>{note}</p>
+                ))}
+              </div>
+            </div>
           )}
 
           {!!result.items.length && (

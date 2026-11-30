@@ -194,6 +194,15 @@ test("backup merges into the signed-in account and invalid backup preserves data
     ),
   ).toBeVisible();
   await expect(page.getByText("Everyday tee", { exact: true })).toHaveCount(2);
+  await page.getByLabel("Restore backup", { exact: true }).setInputFiles(path!);
+  const repeat = page.getByRole("dialog", { name: "Restore this backup again?" });
+  await expect(repeat.getByText(/adds another copy/)).toBeVisible();
+  await repeat.getByRole("button", { name: "Cancel restore" }).click();
+  await expect(page.getByText("Everyday tee", { exact: true })).toHaveCount(2);
+  await page.getByLabel("Restore backup", { exact: true }).setInputFiles(path!);
+  await repeat.getByRole("button", { name: "Restore another copy" }).click();
+  await expect(page.getByText("Everyday tee", { exact: true })).toHaveCount(3);
+  await expect(page.getByText(/ALL CHANGES SAVED/)).toBeVisible();
 });
 test("upload review validates detections, crop, cancel, and persistence", async ({
   page,

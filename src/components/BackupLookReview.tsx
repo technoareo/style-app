@@ -5,8 +5,9 @@ import { Dialog } from "./Dialog";
 
 type Backup = ReturnType<typeof backupSchema.parse>;
 
-export function BackupLookReview({ backup, onClose, onRestore }: {
+export function BackupLookReview({ backup, repeat, onClose, onRestore }: {
   backup: Backup;
+  repeat: boolean;
   onClose: () => void;
   onRestore: (backup: Backup) => void;
 }) {
@@ -17,8 +18,9 @@ export function BackupLookReview({ backup, onClose, onRestore }: {
     closet.has(item.id) ? [] : [{ key: `${lookIndex}:${itemIndex}`, name: look.name, item }]));
   const ready = missing.every(({ key }) => Object.hasOwn(choices, key));
   const current = missing[step];
-  return <Dialog title="Review saved looks before restoring" onClose={onClose}>
-    <p>Some saved pieces are missing their Closet links. Choose a replacement from the backup or leave each piece out. Looks with no pieces left will be skipped.</p>
+  return <Dialog title={missing.length ? "Review saved looks before restoring" : "Restore this backup again?"} onClose={onClose}>
+    {repeat && <p>You already added this file during this visit. Restoring it again adds another copy of its Closet items and saved looks.</p>}
+    {!!missing.length && <p>Some saved pieces are missing their Closet links. Choose a replacement from the backup or leave each piece out. Looks with no pieces left will be skipped.</p>}
     <form onSubmit={(event) => {
       event.preventDefault();
       if (!ready) return;
@@ -62,7 +64,7 @@ export function BackupLookReview({ backup, onClose, onRestore }: {
         {step < missing.length - 1
           ? <button type="button" className="primary" disabled={!Object.hasOwn(choices, current.key)}
               onClick={() => setStep(step + 1)}>Next piece</button>
-          : <button className="primary" disabled={!ready}>Restore reviewed backup</button>}
+          : <button className="primary" disabled={!ready}>{repeat ? "Restore another copy" : "Restore reviewed backup"}</button>}
       </div>
     </form>
   </Dialog>;

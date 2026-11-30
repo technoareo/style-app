@@ -251,9 +251,12 @@ function WardrobeApp({
         />
       )}
       {store.backupReview && <BackupLookReview
-        backup={store.backupReview}
+        backup={store.backupReview.data}
+        repeat={store.backupReview.repeat}
         onClose={store.cancelBackupReview}
-        onRestore={store.mergeBackup}
+        onRestore={(backup) => {
+          if (store.backupReview) store.mergeBackup(backup, store.backupReview.digest);
+        }}
       />}
       {uploadOpen && (
         <UploadDialog

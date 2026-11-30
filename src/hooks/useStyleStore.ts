@@ -265,8 +265,13 @@ export function useStyleStore(user: { id: string; name: string }) {
       notify(e instanceof Error ? e.message : "Backup could not be exported.");
     }
   };
-  const [backupReview, setBackupReview] = useState<ReturnType<typeof backupSchema.parse> | null>(null);
-  const mergeBackup = (data: ReturnType<typeof backupSchema.parse>) => {
+  const backupDigests = useRef(new Set<string>());
+  const [backupReview, setBackupReview] = useState<{
+    data: ReturnType<typeof backupSchema.parse>;
+    digest: string;
+    repeat: boolean;
+  } | null>(null);
+  const mergeBackup = (data: ReturnType<typeof backupSchema.parse>, digest: string) => {
     try {
       const closetIds = new Map<string, string>();
       const items = data.wardrobe.map((garment) => {
@@ -285,6 +290,7 @@ export function useStyleStore(user: { id: string; name: string }) {
         looks: [...looks, ...latest.current.looks],
       });
       change((s) => ({ ...s, ...merged }));
+      backupDigests.current.add(digest);
       setBackupReview(null);
       notify("Backup items added to your account. Saving…");
     } catch {
@@ -296,11 +302,15 @@ export function useStyleStore(user: { id: string; name: string }) {
   const importBackup = async (file: File) => {
     try {
       if (file.size > 150_000_000) throw new Error("Backup is too large.");
-      const data = backupSchema.parse(JSON.parse(await file.text()));
+      const buffer = await file.arrayBuffer();
+      const data = backupSchema.parse(JSON.parse(new TextDecoder().decode(buffer)));
+      const hash = await crypto.subtle.digest("SHA-256", buffer);
+      const digest = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const repeat = backupDigests.current.has(digest);
       const ids = new Set(data.wardrobe.map(({ id }) => id));
-      if (data.looks.some((look) => look.items.some((item) => !ids.has(item.id)))) {
-        setBackupReview(data);
-      } else mergeBackup(data);
+      if (repeat || data.looks.some((look) => look.items.some((item) => !ids.has(item.id)))) {
+        setBackupReview({ data, digest, repeat });
+      } else mergeBackup(data, digest);
     } catch {
       notify("Could not restore this backup. Your current wardrobe is unchanged.");
     }

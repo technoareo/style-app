@@ -162,11 +162,16 @@ for (const action of [
     await page.goto("/");
     await page.getByRole("button", { name: "Explore a clearly labeled sample wardrobe" }).click();
     await page.getByRole("button", { name: action.button, exact: true }).click();
+    const reasons = page.getByRole("group", { name: "Why did you choose that?" });
+    await expect(reasons.getByRole("button", { name: "Fabric feel" })).toHaveCount(0);
+    await reasons.getByRole("button", { name: "More reasons" }).press("Enter");
+    await expect(reasons.getByRole("button", { name: "Fewer reasons" })).toHaveAttribute("aria-expanded", "true");
+    await expect(reasons.getByRole("button", { name: "Fabric feel" })).toBeVisible();
+    await reasons.getByRole("button", { name: "Fewer reasons" }).click();
     const saved = page.waitForResponse((response) =>
       response.url().endsWith("/api/feedback") && response.request().method() === "POST",
     );
-    await page.getByRole("group", { name: "Why did you choose that?" })
-      .getByRole("button", { name: action.reasonLabel, exact: true }).click();
+    await reasons.getByRole("button", { name: action.reasonLabel, exact: true }).click();
     const response = await saved;
     expect(response.status()).toBe(201);
     expect(await response.json()).toMatchObject({ decision: action.decision, reason: action.reason });

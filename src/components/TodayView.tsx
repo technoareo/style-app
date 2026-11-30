@@ -33,6 +33,9 @@ const OCCASION_WORD: Record<StyleContext["occasion"], string> = {
   formal: "Formal event",
 };
 const signature = (items: Garment[]) => items.map((g) => g.id).join("|");
+const commonFeedbackReasons: readonly FeedbackReason[] = [
+  "fit", "temperature", "occasion", "comfort", "laundry", "repeat", "other",
+];
 
 function singaporeTime(timestamp: string) {
   return new Date(timestamp).toLocaleTimeString("en-SG", {
@@ -68,6 +71,11 @@ export function TodayView({
   const [responses, setResponses] = useState<Record<string, FeedbackDecision>>({});
   const [feedbackError, setFeedbackError] = useState("");
   const [reasonOpen, setReasonOpen] = useState<"swap" | "skip" | "">("");
+  const [moreReasons, setMoreReasons] = useState(false);
+  const openReasons = (decision: "swap" | "skip") => {
+    setReasonOpen(decision);
+    setMoreReasons(false);
+  };
   const [logDay, setLogDay] = useState<"today" | "yesterday">("today");
   const [weather, setWeather] = useState<ReturnType<typeof parseSingaporeWeather> & {
     receivedAt: number;
@@ -312,16 +320,27 @@ export function TodayView({
             </div>
             <div>
               <button disabled={feedbackBusy || !!feedback} className="feedback-button positive" onClick={() => void respond("wore")}><Shirt size={16}/> I wore this</button>
-              <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => setReasonOpen("swap")}><Shuffle size={16}/> Swap it</button>
-              <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => setReasonOpen("skip")}><ThumbsDown size={16}/> Not today</button>
+              <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => openReasons("swap")}><Shuffle size={16}/> Swap it</button>
+              <button disabled={feedbackBusy || !!feedback} className="feedback-button" onClick={() => openReasons("skip")}><ThumbsDown size={16}/> Not today</button>
             </div>
             {reasonOpen && <div className="feedback-reasons" role="group" aria-label="Why did you choose that?">
               <span>What felt off?</span>
-              {feedbackReasonSchema.options.map((reason) => (
+              {commonFeedbackReasons.map((reason) => (
                 <button key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>
                   {feedbackReasonLabels[reason]}
                 </button>
               ))}
+              <button type="button" aria-expanded={moreReasons} aria-controls="additional-feedback-reasons"
+                disabled={feedbackBusy} onClick={() => setMoreReasons(!moreReasons)}>
+                {moreReasons ? "Fewer reasons" : "More reasons"}
+              </button>
+              <div id="additional-feedback-reasons" className="additional-feedback-reasons" hidden={!moreReasons}>
+                {feedbackReasonSchema.options.filter((reason) => !commonFeedbackReasons.includes(reason)).map((reason) => (
+                  <button type="button" key={reason} disabled={feedbackBusy} onClick={() => void respond(reasonOpen, reason)}>
+                    {feedbackReasonLabels[reason]}
+                  </button>
+                ))}
+              </div>
             </div>}
           </div>}
           {feedbackError && <p className="feedback-error" role="alert">{feedbackError}</p>}

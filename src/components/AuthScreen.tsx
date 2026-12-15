@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Eye, EyeOff, Sparkles } from "lucide-react";
 import { authClient } from "../services/authClient";
 import { LaunchInfoLinks } from "./LaunchInfoLinks";
 export function AuthScreen() {
@@ -8,7 +9,8 @@ export function AuthScreen() {
     [password, setPassword] = useState(""),
     [name, setName] = useState("");
   const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
+    [message, setMessage] = useState(""),
+    [showPassword, setShowPassword] = useState(false);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -53,9 +55,14 @@ export function AuthScreen() {
   return (
     <main className="auth-screen">
       <section className="auth-card">
-        <div className="mobile-brand">✦ style studio</div>
+        <div className="mobile-brand">
+          <span className="brand-mark" aria-hidden="true">
+            <Sparkles size={15} />
+          </span>
+          style studio
+        </div>
         <h1>Your wardrobe. More possibilities.</h1>
-        <p>
+        <p className="auth-lede">
           Save the clothes you own and discover everyday looks. Your wardrobe
           and photos belong to your private account.
         </p>
@@ -93,8 +100,9 @@ export function AuthScreen() {
           {mode !== "reset" && (
             <label>
               Password
+              <span className="password-field">
               <input
-                type="password"
+                type={showPassword ? "text" : "password"}
                 aria-label="Password"
                 required
                 minLength={12}
@@ -105,6 +113,16 @@ export function AuthScreen() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
+              <button
+                type="button"
+                className="icon-button password-toggle"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((shown) => !shown)}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+              </span>
               <small>At least 12 characters</small>
             </label>
           )}
@@ -118,7 +136,11 @@ export function AuthScreen() {
                   : "Sign in"}
           </button>
         </form>
-        {message && <p role="status">{message}</p>}
+        {message && (
+          <p role="status" className="auth-message">
+            {message}
+          </p>
+        )}
         <div className="auth-options">
           {(["login", "signup", "reset"] as const)
             .filter((x) => x !== mode)
@@ -131,6 +153,7 @@ export function AuthScreen() {
                   setMode(x);
                   setMessage("");
                   setPassword("");
+                  setShowPassword(false);
                 }}
               >
                 {x === "login"
@@ -142,13 +165,13 @@ export function AuthScreen() {
             ))}
         </div>
         {mode === "login" && (
-          <small>
+          <small className="auth-fineprint">
             After a service recovery your old password may no longer work. Use
             &ldquo;Forgot password?&rdquo; to get an email link and choose a new
             one; your wardrobe is kept.
           </small>
         )}
-        <small>
+        <small className="auth-fineprint">
           Photo analysis runs on our server using a local AI model. You review
           suggestions before adding items. No subscription is required for this
           version.

@@ -43,7 +43,10 @@ test("a formal gown tagged evening is offered for a formal event without being c
     }),
     item("h", "Formal heels", "Shoes", { formality: "formal" }),
   ]);
-  await page.getByLabel("Occasion", { exact: true }).selectOption("formal");
+  await page
+    .getByRole("radiogroup", { name: "Occasion" })
+    .getByRole("radio", { name: "Formal", exact: true })
+    .click();
   await expect(page.getByText("Your formal look")).toBeVisible();
   await expect(page.locator(".look-items .item-info b")).toHaveText([
     "Evening gown",
@@ -71,7 +74,10 @@ test("a mismatched cold-weather layer is explained separately and the look keeps
       seasons: ["summer"],
     }),
   ]);
-  await page.getByLabel("Occasion", { exact: true }).selectOption("work");
+  await page
+    .getByRole("radiogroup", { name: "Occasion" })
+    .getByRole("radio", { name: "Work", exact: true })
+    .click();
   await page.getByLabel("Season", { exact: true }).selectOption("winter");
   await page.getByLabel("Temperature · °C").fill("6");
   await expect(page.getByText("Your work look")).toBeVisible();
@@ -102,7 +108,10 @@ test("the mismatch text names the season when only the season conflicts", async 
     }),
     item("s", "Shoes", "Shoes", { occasions: ["work"], seasons: ["winter"] }),
   ]);
-  await page.getByLabel("Occasion", { exact: true }).selectOption("work");
+  await page
+    .getByRole("radiogroup", { name: "Occasion" })
+    .getByRole("radio", { name: "Work", exact: true })
+    .click();
   await page.getByLabel("Season", { exact: true }).selectOption("winter");
   const note = page.getByText(/not a confirmed fit for work in winter/);
   await expect(note).toContainText("Linen top (seasons: summer, not winter)");
@@ -127,9 +136,9 @@ test("winter with a hot day warns, and the chosen season is saved with the look"
   await page.getByLabel("Temperature · °C").fill("5");
   await expect(page.getByText(/Winter is selected but/)).toHaveCount(0);
   await page.getByRole("button", { name: "Save look", exact: true }).click();
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
   await expect(page.getByText(/· everyday · winter/)).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
   await expect(page.getByText(/· everyday · winter/)).toBeVisible();
 });

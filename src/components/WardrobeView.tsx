@@ -1,4 +1,4 @@
-import { Plus, Search, SlidersHorizontal, Upload } from "lucide-react";
+import { Camera, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Garment } from "../domain/types";
 import { WardrobeCard } from "./WardrobeCard";
@@ -11,6 +11,13 @@ type Props = {
   onEdit: (g: Garment) => void;
 };
 
+const FILTERS = ["all", "ready", "review", "unavailable"] as const;
+type Filter = (typeof FILTERS)[number];
+
+/**
+ * Build 022: search and filter chips stay pinned under the title while scrolling, the upload guidance is one compact
+ * card, and each filter chip shows how many pieces it holds so an empty filter is never a surprise.
+ */
 export function WardrobeView({
   wardrobe,
   collectionLabel,
@@ -19,17 +26,18 @@ export function WardrobeView({
   onEdit,
 }: Props) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "ready" | "review" | "unavailable">("all");
+  const [filter, setFilter] = useState<Filter>("all");
+  const matches = (item: Garment, value: Filter) =>
+    value === "all" ||
+    (value === "ready" && item.available !== false && item.reviewed !== false) ||
+    (value === "review" && item.reviewed === false) ||
+    (value === "unavailable" && item.available === false);
   const visible = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return wardrobe.filter((item) => {
       const matchesText = !normalized || [item.name, item.category, item.color, item.brand]
         .some((value) => value.toLowerCase().includes(normalized));
-      const matchesFilter = filter === "all" ||
-        (filter === "ready" && item.available !== false && item.reviewed !== false) ||
-        (filter === "review" && item.reviewed === false) ||
-        (filter === "unavailable" && item.available === false);
-      return matchesText && matchesFilter;
+      return matchesText && matches(item, filter);
     });
   }, [filter, query, wardrobe]);
   return (
@@ -42,6 +50,9 @@ export function WardrobeView({
         </p>
       </div>
       <div className="upload-banner">
+        <span className="upload-banner-icon" aria-hidden="true">
+          <Camera size={20} />
+        </span>
         <div>
           <b>Upload a photo of each clothing item</b>
           <p>
@@ -54,22 +65,31 @@ export function WardrobeView({
           </small>
         </div>
         <button className="primary" onClick={onUpload}>
-          <Upload size={16} /> Upload photos
+          Upload photos
         </button>
       </div>
       <div className="closet-tools">
         <label className="closet-search">
           <Search size={18} aria-hidden="true" />
           <span className="sr-only">Search closet</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pieces" />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pieces" />
         </label>
-        <div className="filter-row" aria-label="Filter closet">
-          <SlidersHorizontal size={16} aria-hidden="true" />
-          {(["all", "ready", "review", "unavailable"] as const).map((value) => (
-            <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>
-              {value === "all" ? "All" : value === "review" ? "Needs review" : value[0].toUpperCase() + value.slice(1)}
-            </button>
-          ))}
+        <div className="filter-row chip-row" role="group" aria-label="Filter closet">
+          {FILTERS.map((value) => {
+            const count = wardrobe.filter((item) => matches(item, value)).length;
+            return (
+              <button
+                key={value}
+                type="button"
+                className={`chip ${filter === value ? "active" : ""}`}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
+              >
+                {value === "all" ? "All" : value === "review" ? "Needs review" : value[0].toUpperCase() + value.slice(1)}
+                <span className="chip-count" aria-hidden="true">{count}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
       <div className="wardrobe-grid full-grid">

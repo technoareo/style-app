@@ -82,6 +82,8 @@ export function Dialog({
         aria-label={title}
         className={`modal ${wide ? "wide-modal" : ""}`}
       >
+        {/* Build 022: on phones the dialog is a bottom sheet; the handle is decoration only. */}
+        <span className="sheet-handle" aria-hidden="true" />
         <button className="close" aria-label="Close" onClick={onClose}>
           <X />
         </button>

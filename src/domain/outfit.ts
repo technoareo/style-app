@@ -382,11 +382,15 @@ export function buildLook(
     const missing = !bases.length
       ? "a reviewed top and bottom, or a dress"
       : "reviewed shoes";
+    // Build 022: "Add formal a reviewed top and bottom" read wrongly; the formal wording names each piece itself.
+    const formalMissing = !bases.length
+      ? "a reviewed formal top and bottom, or a formal dress"
+      : "reviewed formal shoes";
     return {
       items: [],
       complete: false,
       message: formal
-        ? `No complete formal outfit yet. Add formal ${missing}, or choose another occasion.`
+        ? `No complete formal outfit yet. Add ${formalMissing}, or choose another occasion.`
         : `Add ${missing} to build a complete look.`,
       notes: [],
     };

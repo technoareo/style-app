@@ -69,10 +69,11 @@ test("season and occasion choices change the suggested look", async ({
 }) => {
   await restore(page, tagged);
   const season = page.getByLabel("Season", { exact: true });
-  const occasion = page.getByLabel("Occasion", { exact: true });
+  // Build 022: occasion is a row of one-tap chips (radio buttons), not a dropdown.
+  const occasion = page.getByRole("radiogroup", { name: "Occasion" });
   await page.getByLabel("Temperature · °C").fill("24");
 
-  await occasion.selectOption("everyday");
+  await occasion.getByRole("radio", { name: "Everyday", exact: true }).click();
   await season.selectOption("summer");
   await expect(lookItems(page).first()).toHaveText("Linen summer tee");
   await expect(
@@ -85,7 +86,7 @@ test("season and occasion choices change the suggested look", async ({
   await expect(lookItems(page).first()).toHaveText("Wool winter jumper");
 
   await season.selectOption("any");
-  await occasion.selectOption("work");
+  await occasion.getByRole("radio", { name: "Work", exact: true }).click();
   await expect(lookItems(page).first()).toHaveText("Work blouse");
   await expect(page.getByText("Your work look")).toBeVisible();
 });
@@ -107,7 +108,10 @@ test("only mismatching pieces gives a closest-match look without claiming a fit"
       occasions: ["lounge"],
     }),
   ]);
-  await page.getByLabel("Occasion", { exact: true }).selectOption("work");
+  await page
+    .getByRole("radiogroup", { name: "Occasion" })
+    .getByRole("radio", { name: "Work", exact: true })
+    .click();
   await page.getByLabel("Season", { exact: true }).selectOption("winter");
   await expect(page.getByText("Closest work combination")).toBeVisible();
   await expect(
@@ -135,7 +139,10 @@ test("older untagged wardrobe still works and says suitability is unconfirmed", 
     page.getByText(/No piece is tagged for everyday in winter yet/),
   ).toBeVisible();
   expect(await lookItems(page).allTextContents()).toEqual(before);
-  await page.getByLabel("Occasion", { exact: true }).selectOption("formal");
+  await page
+    .getByRole("radiogroup", { name: "Occasion" })
+    .getByRole("radio", { name: "Formal", exact: true })
+    .click();
   await expect(page.getByText(/No complete formal outfit yet/)).toBeVisible();
   expect(
     await page.evaluate(

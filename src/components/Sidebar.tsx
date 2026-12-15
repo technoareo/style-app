@@ -1,14 +1,18 @@
-import { BarChart3, CalendarDays, LogOut, Plus, Shirt, Sparkles, Sun } from "lucide-react";
+import { Heart, Plus, Shirt, Sparkles, Sun, UserRound } from "lucide-react";
 
-export const TABS = ["Today", "My wardrobe", "Add", "Plan", "Insights"] as const;
+/**
+ * Build 022 (phone-first redesign): four destinations instead of five. "Plan" only ever showed saved looks, so it
+ * is now called "Saved", and the empty "Insights" placeholder left the bar until it has something to show.
+ * "Add" opens the photo flow; it is the raised centre button on phones.
+ */
+export const TABS = ["Today", "My wardrobe", "Add", "Saved"] as const;
 export type Tab = (typeof TABS)[number];
-const ICONS = [Sun, Shirt, Plus, CalendarDays, BarChart3];
+const ICONS = [Sun, Shirt, Plus, Heart];
 const LABELS: Record<Tab, string> = {
   Today: "Today",
   "My wardrobe": "Closet",
   Add: "Add",
-  Plan: "Plan",
-  Insights: "Insights",
+  Saved: "Saved",
 };
 
 type Props = {
@@ -35,22 +39,26 @@ export function Sidebar({
         </span>{" "}
         style<span className="brand-light">studio</span>
       </a>
-      <div className="side-label">YOUR SPACE</div>
-      {TABS.map((x, i) => {
-        const Icon = ICONS[i];
-        return (
-          <button
-            key={x}
-            className={`nav ${x === "Add" ? "nav-add" : ""} ${tab === x ? "active" : ""}`}
-            onClick={() => onTab(x)}
-            aria-current={tab === x ? "page" : undefined}
-          >
-            <Icon size={18} /> <span>{LABELS[x]}</span>
-          </button>
-        );
-      })}
+      <nav className="tab-bar" aria-label="Main">
+        {TABS.map((x, i) => {
+          const Icon = ICONS[i];
+          return (
+            <button
+              key={x}
+              className={`nav ${x === "Add" ? "nav-add" : ""} ${tab === x ? "active" : ""}`}
+              onClick={() => onTab(x)}
+              aria-current={tab === x ? "page" : undefined}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                <Icon size={x === "Add" ? 22 : 20} />
+              </span>
+              <span>{LABELS[x]}</span>
+            </button>
+          );
+        })}
+      </nav>
       <div className="side-bottom">
-        <div className="avatar">
+        <div className="avatar" aria-hidden="true">
           {(profileName || "My wardrobe")[0].toUpperCase()}
         </div>
         <div className="user-meta">
@@ -63,7 +71,7 @@ export function Sidebar({
             onClick={onSignIn}
             aria-label="Your account"
           >
-            <LogOut size={16} />
+            <UserRound size={16} />
           </button>
         ) : (
           <button className="text-link" onClick={onSignIn}>

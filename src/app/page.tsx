@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Check, Download, UserRound } from "lucide-react";
+import { Check, Download, Sparkles, UserRound } from "lucide-react";
 import { ItemEditor } from "../components/ItemEditor";
 import { AccountDialog } from "../components/AccountDialog";
 import { AuthScreen } from "../components/AuthScreen";
@@ -141,14 +141,24 @@ function WardrobeApp({
           </div>
         )}
         <header className="topbar">
-          <div className="mobile-brand">✦ style studio</div>
+          <div className="mobile-brand">
+            <span className="brand-mark" aria-hidden="true">
+              <Sparkles size={15} />
+            </span>
+            style studio
+          </div>
           <span className="date">YOUR WARDROBE. YOUR POSSIBILITIES.</span>
           <button
             className="profile-button"
             onClick={() => setProfileOpen(true)}
           >
-            <UserRound size={17} />
-            {store.profileName || "My wardrobe"}
+            <span className="profile-initial" aria-hidden="true">
+              {(store.profileName || "My wardrobe")[0].toUpperCase()}
+            </span>
+            <UserRound size={17} aria-hidden="true" />
+            <span className="profile-name">
+              {store.profileName || "My wardrobe"}
+            </span>
           </button>
         </header>
         {!uploadOpen && (
@@ -176,6 +186,8 @@ function WardrobeApp({
             onAddPhotos={() => setUploadOpen(true)}
             onSample={store.loadSample}
             onEdit={setEditing}
+            onOpenCloset={() => changeTab("My wardrobe")}
+            firstName={(user.name || "").trim().split(/\s+/)[0] ?? ""}
           />
         )}
         {tab === "My wardrobe" && (
@@ -187,28 +199,17 @@ function WardrobeApp({
             onEdit={setEditing}
           />
         )}
-        {tab === "Plan" && (
+        {tab === "Saved" && (
           <SavedView
             looks={store.looks}
             onRemove={store.removeLook}
             onExplore={() => changeTab("Today")}
           />
         )}
-        {tab === "Insights" && (
-          <section className="coming-soon" aria-labelledby="insights-title">
-            <span className="eyebrow">YOUR WEARING PATTERNS</span>
-            <h1 id="insights-title">Insights are learning.</h1>
-            <p>
-              Wear history, rotation and cost-per-wear arrive after the new
-              daily feedback loop. Your wardrobe is ready for that upgrade.
-            </p>
-            <button className="primary" onClick={() => changeTab("My wardrobe")}>
-              Review your closet
-            </button>
-          </section>
-        )}
         <footer>
-          <span>PRIVATE TO YOUR ACCOUNT · {store.status.toUpperCase()}</span>
+          <span className="footer-status">
+            PRIVATE TO YOUR ACCOUNT · {store.status.toUpperCase()}
+          </span>
           <button className="text-link" onClick={store.exportBackup}>
             <Download size={13} /> Export backup
           </button>

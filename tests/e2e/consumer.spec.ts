@@ -16,7 +16,7 @@ test("consumer can create, style, save, edit and reload wardrobe", async ({
     page.getByRole("button", { name: "Save look", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Save look", exact: true }).click();
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
   await expect(page.getByText("Everyday tee", { exact: true })).toBeVisible();
   await page
     .getByRole("complementary")
@@ -34,7 +34,7 @@ test("consumer can create, style, save, edit and reload wardrobe", async ({
     .getByRole("button", { name: "Closet", exact: true })
     .click();
   await expect(page.getByText("My white tee", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Saved", exact: true }).click();
   await expect(page.getByText("Everyday tee", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Today", exact: true }).click();
   // Documentation captures are useful locally, but full-page screenshots can
@@ -47,7 +47,10 @@ test("consumer can create, style, save, edit and reload wardrobe", async ({
       fullPage: true,
     });
   }
-  await page.getByLabel("Occasion", { exact: true }).selectOption("formal");
+  await page
+    .getByRole("radiogroup", { name: "Occasion" })
+    .getByRole("radio", { name: "Formal", exact: true })
+    .click();
   await expect(page.getByText(/No complete formal outfit yet/)).toBeVisible();
   expect(
     await page.evaluate(

@@ -79,7 +79,7 @@ function WardrobeApp({
     [store.wardrobe, context],
   );
   const collectionLabel = store.profileName
-    ? `${store.profileName}’S COLLECTION`
+    ? `${store.profileName.toUpperCase()}’S COLLECTION`
     : "YOUR PERSONAL COLLECTION";
   const addBlank = () =>
     setEditing({
@@ -215,11 +215,7 @@ function WardrobeApp({
                 >
                   <span className="eyebrow">YOUR WEARING PATTERNS</span>
                   <h1 id="insights-title">Insights are learning.</h1>
-                  <p>
-                    Wear history, rotation and cost-per-wear arrive after the
-                    new daily feedback loop. Your wardrobe is ready for that
-                    upgrade.
-                  </p>
+                  <p>Wear history and cost-per-wear are coming soon.</p>
                   <button
                     className="primary"
                     onClick={() => changeTab("My wardrobe")}
@@ -280,6 +276,10 @@ function WardrobeApp({
             store.notify(`${items.length} items added and saved`);
           }}
           onClose={() => setUploadOpen(false)}
+          onManual={() => {
+            setUploadOpen(false);
+            addBlank();
+          }}
         />
       )}
       {editing && (

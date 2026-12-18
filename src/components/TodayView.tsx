@@ -43,10 +43,7 @@ export function TodayView({
             <br />
             <em>Feel like you.</em>
           </h1>
-          <p>
-            Discover fresh combinations of the clothes you already own. One
-            photo is all it takes to begin.
-          </p>
+          <p>New looks from clothes you already own.</p>
           <button className="primary" onClick={onAddPhotos}>
             <Plus size={16} /> Add my clothes
           </button>
@@ -76,7 +73,6 @@ export function TodayView({
       </section>
       <div className="section-heading" id="look">
         <div>
-          <span className="eyebrow">MADE FOR YOUR PLANS</span>
           <h2>What are we dressing for?</h2>
         </div>
       </div>
@@ -180,13 +176,13 @@ export function TodayView({
             <div className="look-name">
               {result.complete ? result.message : "Let’s build your first look"}
             </div>
-            <p className="look-description">
-              {!result.complete
-                ? result.message
-                : result.suitability === "mismatch"
-                  ? "The closest combination from your wardrobe. It is not confirmed for this plan."
-                  : "A combination from your wardrobe, ready to make your own."}
-            </p>
+            {(!result.complete || result.suitability === "mismatch") && (
+              <p className="look-description">
+                {!result.complete
+                  ? result.message
+                  : "The closest match in your wardrobe. It is not confirmed for this plan."}
+              </p>
+            )}
           </div>
           {result.complete && (
             <motion.button
@@ -230,13 +226,13 @@ export function TodayView({
             </div>
             {result.complete && (
               <p className="swipe-hint" aria-hidden="true">
-                Swipe left for another look, or right to save it
+                Swipe left for a new look, right to save
               </p>
             )}
             <div className="styling-note">
               <Sparkles size={16} />
               <div>
-                <b>Why this combination</b>
+                <b>Why this look</b>
                 {result.notes.map((note) => (
                   <p key={note}>{note}</p>
                 ))}
@@ -258,7 +254,6 @@ export function TodayView({
       </motion.div>
       <div className="section-heading wardrobe-head">
         <div>
-          <span className="eyebrow">PIECES WITH POSSIBILITIES</span>
           <h2>
             In your wardrobe <span className="count">{wardrobe.length}</span>
           </h2>

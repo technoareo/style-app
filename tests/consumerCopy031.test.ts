@@ -28,16 +28,18 @@ function walk(dir: string, out: string[] = []): string[] {
 /** Wording that invites more than one item in a photo. */
 const INVITES_SEVERAL = /\bone item or (several|more|many|multiple)\b|\bone or (more|several|many|multiple) (items|pieces|garments) (in|per|from|on) (a|one|each|your|the same) (photo|picture|image)\b|\b(several|multiple|many) (items|pieces|garments) (in|per|from|on) (a|one|each|your|the same) (photo|picture|image)\b|\bupload (a )?(crowded|group)\b|\bphotos? (of|with) (several|multiple|many|all)\b|\b(full|whole) (rack|closet|wardrobe) (photo|shot)\b/i;
 
-test("the upload banner asks for exactly one clothing item per photo and says local AI proposes details that the user reviews and corrects", () => {
+// Build 023 phone pass: the banner was shortened for phones; the same three facts stay (one item per photo,
+// local AI fills in details that the user checks, the real file limits).
+test("the upload banner asks for one clothing item per photo and says local AI fills in details that the user checks", () => {
   const view = text("src/components/WardrobeView.tsx");
-  assert.match(view, /Use exactly one clothing item per photo\. Local AI proposes its details, and you review and correct them\./);
-  assert.match(view, /<b>Upload a photo of each clothing item<\/b>/);
-  assert.match(view, /JPEG, PNG or WebP · Up to 6 MB · One item, fully visible, in good light\./);
+  assert.match(view, /<b>One clothing item per photo<\/b>/);
+  assert.match(view, /Local AI fills in the details\. You check them\./);
+  assert.match(view, /JPEG, PNG or WebP · Up to 6 MB/);
   assert.doesNotMatch(view, /One item or several/i, "the stale multi-item promise is gone");
   assert.doesNotMatch(view, INVITES_SEVERAL);
   assert.doesNotMatch(view, /Local AI finds visible pieces/, "no promise that every piece in a photo is found");
   const banner = view.slice(view.indexOf('className="upload-banner"'), view.indexOf('onClick={onUpload}'));
-  assert.ok(banner.includes("Use exactly one clothing item per photo."), "the banner slice is the real banner");
+  assert.ok(banner.includes("One clothing item per photo"), "the banner slice is the real banner");
   // The permanent banner must not contain the phrases the transient review UI owns: tests/e2e/singleItem018.spec.ts
   // asserts getByText(/AI suggests/) and /The AI was unsure/ have count 0 once the user has accepted or cleared a suggestion.
   assert.doesNotMatch(banner, /AI suggests|The AI was unsure|AI guessed/, "the banner does not collide with the review-suggestion wording");

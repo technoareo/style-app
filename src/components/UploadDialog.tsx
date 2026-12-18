@@ -111,7 +111,9 @@ function keepKnown<T extends string>(
   max: number,
 ): T[] | undefined {
   if (!Array.isArray(v)) return undefined;
-  const out = [...new Set(v)].filter((x): x is T => allowed.includes(x)).slice(0, max);
+  const out = [...new Set(v)]
+    .filter((x): x is T => allowed.includes(x))
+    .slice(0, max);
   return out.length ? out : undefined;
 }
 function loadReview(accountId: string, jobId: string): StoredReview | null {
@@ -161,7 +163,11 @@ function loadReview(accountId: string, jobId: string): StoredReview | null {
         occasions: keepKnown(d.occasions, OCCASIONS, 4),
         suggestedSeasons: keepKnown(d.suggestedSeasons, SEASONS, 4),
         suggestedOccasions: keepKnown(d.suggestedOccasions, OCCASIONS, 4),
-        uncertain: keepKnown(d.uncertain, UNCERTAIN_KEYS, UNCERTAIN_KEYS.length),
+        uncertain: keepKnown(
+          d.uncertain,
+          UNCERTAIN_KEYS,
+          UNCERTAIN_KEYS.length,
+        ),
         formality: FORMALITY.includes(d.formality) ? d.formality : "unknown",
         aiFormality: FORMALITY.includes(d.aiFormality)
           ? d.aiFormality
@@ -208,12 +214,15 @@ export function UploadDialog({
   accountId,
   onSave,
   onClose,
+  onManual,
 }: {
   wardrobe: Garment[];
   accountId: string;
   /** Resolves once the server acknowledged the saved wardrobe; rejects otherwise. */
   onSave: (items: Garment[]) => Promise<void>;
   onClose: () => void;
+  /** Opens the manual item form instead, for when photo analysis is off. */
+  onManual?: () => void;
 }) {
   const [saving, setSaving] = useState(false);
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -347,7 +356,9 @@ export function UploadDialog({
       hashRef.current = resolvedHash;
       setDismissed(stored.dismissed);
       setDrafts(restored as Draft[]);
-      setNotice("Welcome back. Your review choices on this device were restored.");
+      setNotice(
+        "Welcome back. Your review choices on this device were restored.",
+      );
       return;
     }
     const items = await Promise.all(
@@ -602,7 +613,9 @@ export function UploadDialog({
         ),
       );
     } catch {
-      setError("These could not be merged. Keep them separate or adjust the crops.");
+      setError(
+        "These could not be merged. Keep them separate or adjust the crops.",
+      );
     }
   }
 
@@ -618,7 +631,15 @@ export function UploadDialog({
     setSaving(true);
     setError("");
     const items = drafts.map(
-      ({ box, cropDirty, aiFormality, uncertain, suggestedSeasons, suggestedOccasions, ...garment }) => {
+      ({
+        box,
+        cropDirty,
+        aiFormality,
+        uncertain,
+        suggestedSeasons,
+        suggestedOccasions,
+        ...garment
+      }) => {
         void suggestedSeasons;
         void suggestedOccasions;
         void box;
@@ -658,68 +679,91 @@ export function UploadDialog({
   }
 
   return (
-    <Dialog title="Turn photos into your wardrobe" onClose={onClose} wide>
-      <p>
-        Photograph one clothing item per photo. We’ll suggest its visible
-        details (category, color, pattern, fit) for you to check and correct.
+    <Dialog title="Add from a photo" onClose={onClose} wide>
+      <p className="sheet-lead">
+        Photograph one clothing item per photo. We’ll suggest its details for
+        you to check.
       </p>
-      <p className="photo-tips">
-        For the best results, lay the item flat or hang it on a plain
-        background in good light, fully in the frame, with nothing else in the
-        picture. If several items are visible we list only the most prominent
-        one, so a full rack, shelf or closet will not work. Material is only
-        suggested when a texture such as denim, knit or leather is clearly
-        visible; fabric content can’t be seen in a photo and stays blank unless
-        you enter it.
-      </p>
-      <p className="privacy-note">
-        Free AI runs on our private server. Your photo is held there for
-        analysis and review until you save or discard it, and for at most one
-        hour after upload; no external AI service receives it. You can close
-        this window while it is processed; the result waits for you. Your review
-        choices (not the photo) are kept in this browser tab until you finish.
-        When you save, discard or cancel, or after the hour, the temporary
-        photo is removed from the live database. That is not a secure wipe:
-        removed data can remain in unused database space until it is
-        overwritten, and server backups never include temporary photos. Crops
-        are approximate, and hidden items may be missed. Brand and size stay
-        blank; material, fit, seasons and occasions are suggestions you can
-        correct.
-      </p>
-      {configured === false && (
-        <p role="status" className="notice">
-          Photo analysis is temporarily unavailable. Please try again later. You
-          can still add wardrobe items manually.
-        </p>
+      {configured === false && !busy && !drafts.length ? (
+        <>
+          <p role="status" className="notice">
+            Photo analysis is off right now. You can still add items by hand.
+          </p>
+          {onManual && (
+            <button
+              type="button"
+              className="primary sheet-action"
+              onClick={onManual}
+            >
+              Add an item manually
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          {capacityNote && !busy && !drafts.length && (
+            <p role="status" className="notice">
+              {capacityNote}
+            </p>
+          )}
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+            />
+            Allow the server to analyze this photo.
+          </label>
+          <PhotoPrivacyLink />
+          <label className="upload-picker">
+            Choose a clothing photo
+            <input
+              aria-label="Choose a clothing photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={!consent || busy || !configured || drafts.length > 0}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void analyze(file);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <p className="privacy-line">
+            Your photo stays on our server for an hour at most. No outside AI
+            service sees it.
+          </p>
+          <details className="sheet-more">
+            <summary>Photo tips</summary>
+            <p className="photo-tips">
+              Lay the item flat or hang it on a plain background in good light,
+              fully in the frame, with nothing else in the picture. If several
+              items are visible we list only the most prominent one, so a full
+              rack, shelf or closet will not work. Material is only suggested
+              when a texture such as denim, knit or leather is clearly visible;
+              fabric content can’t be seen in a photo and stays blank unless you
+              enter it.
+            </p>
+          </details>
+          <details className="sheet-more">
+            <summary>How your photo is handled</summary>
+            <p className="privacy-note">
+              Free AI runs on our private server. Your photo is held there for
+              analysis and review until you save or discard it, and for at most
+              one hour after upload; no external AI service receives it. You can
+              close this window while it is processed; the result waits for you.
+              Your review choices (not the photo) are kept in this browser tab
+              until you finish. When you save, discard or cancel, or after the
+              hour, the temporary photo is removed from the live database. That
+              is not a secure wipe: removed data can remain in unused database
+              space until it is overwritten, and server backups never include
+              temporary photos. Crops are approximate, and hidden items may be
+              missed. Brand and size stay blank; material, fit, seasons and
+              occasions are suggestions you can correct.
+            </p>
+          </details>
+        </>
       )}
-      {capacityNote && !busy && !drafts.length && (
-        <p role="status" className="notice">
-          {capacityNote}
-        </p>
-      )}
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={consent}
-          onChange={(e) => setConsent(e.target.checked)}
-        />
-        Allow the server to analyze this photo.
-      </label>
-      <PhotoPrivacyLink />
-      <label className="upload-picker">
-        Choose a clothing photo
-        <input
-          aria-label="Choose a clothing photo"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          disabled={!consent || busy || !configured || drafts.length > 0}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void analyze(file);
-            e.target.value = "";
-          }}
-        />
-      </label>
       {busy && (
         <div role="status">
           <p>
@@ -854,7 +898,9 @@ export function UploadDialog({
                 <label>
                   Item name
                   <input
-                    aria-label={g.name.trim() ? `Name ${g.name}` : "Item name (required)"}
+                    aria-label={
+                      g.name.trim() ? `Name ${g.name}` : "Item name (required)"
+                    }
                     placeholder="Name this item"
                     value={g.name}
                     onChange={(e) => patch(g.id, { name: e.target.value })}
@@ -906,7 +952,9 @@ export function UploadDialog({
                       <button
                         type="button"
                         className="text-link"
-                        onClick={() => patch(g.id, { formality: g.aiFormality })}
+                        onClick={() =>
+                          patch(g.id, { formality: g.aiFormality })
+                        }
                       >
                         Use this
                       </button>
@@ -943,7 +991,8 @@ export function UploadDialog({
                   <p role="note">
                     The AI was unsure about: {uncertaintyList(g.uncertain)}.
                     Please check{" "}
-                    {uncertaintyList(g.uncertain).includes(" ") ? "them" : "it"}.
+                    {uncertaintyList(g.uncertain).includes(" ") ? "them" : "it"}
+                    .
                   </p>
                 )}
                 <p>{g.evidence}</p>

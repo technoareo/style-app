@@ -1,4 +1,5 @@
 import { BarChart3, CalendarDays, LogOut, Plus, Shirt, Sparkles, Sun } from "lucide-react";
+import type { CSSProperties } from "react";
 
 export const TABS = ["Today", "My wardrobe", "Add", "Plan", "Insights"] as const;
 export type Tab = (typeof TABS)[number];
@@ -27,8 +28,13 @@ export function Sidebar({
   profileName,
   onSignIn,
 }: Props) {
+  const activeIndex = TABS.indexOf(tab);
   return (
-    <aside className="sidebar">
+    <aside
+      className="sidebar"
+      style={{ "--tab-index": activeIndex } as CSSProperties}
+    >
+      <span className="nav-indicator" aria-hidden="true" />
       <a className="brand" href="#">
         <span className="brand-mark">
           <Sparkles size={19} />

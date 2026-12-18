@@ -52,6 +52,25 @@ export function AuthScreen() {
   }
   return (
     <main className="auth-screen">
+      <div className="auth-hero" aria-hidden="true">
+        <span className="auth-monogram">SS</span>
+        <span className="auth-float auth-float-1">
+          <svg viewBox="0 0 64 64">
+            <path d="M22 10 L14 14 L6 24 L14 30 L18 26 L18 56 L46 56 L46 26 L50 30 L58 24 L50 14 L42 10 C40 15 36 17 32 17 C28 17 24 15 22 10 Z" />
+          </svg>
+        </span>
+        <span className="auth-float auth-float-2">
+          <svg viewBox="0 0 64 64">
+            <path d="M24 6 L40 6 L38 18 L50 58 L14 58 L26 18 Z" />
+          </svg>
+        </span>
+        <span className="auth-float auth-float-3">
+          <svg viewBox="0 0 64 64">
+            <path d="M6 44 L6 30 C14 30 20 26 24 22 L32 28 C40 32 50 34 56 36 C59 37 60 40 60 44 Z" />
+          </svg>
+        </span>
+        <p className="auth-tagline">Dress with intention.</p>
+      </div>
       <section className="auth-card">
         <div className="mobile-brand">✦ style studio</div>
         <h1>Your wardrobe. More possibilities.</h1>

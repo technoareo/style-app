@@ -45,17 +45,15 @@ export function TodayView({
             <Plus size={16} /> Add my clothes
           </button>
         </div>
-        <div className="hero-art">
+        <div className="hero-art" aria-hidden="true">
           <div className="sun-disc" />
           <div className="editorial-card">
             <span className="look-tag">THE DAILY EDIT</span>
-            <div className="outfit-emoji">
-              👕
-              <br />
-              👖
-              <br />
-              👞
-            </div>
+            <svg className="outfit-lines" viewBox="0 0 120 170">
+              <path className="draw" d="M42 12 L30 18 L18 34 L30 42 L36 36 L36 76 L84 76 L84 36 L90 42 L102 34 L90 18 L78 12 C75 20 68 23 60 23 C52 23 45 20 42 12 Z" />
+              <path className="draw draw-2" d="M38 84 L82 84 L86 140 L68 140 L60 104 L52 140 L34 140 Z" />
+              <path className="draw draw-3" d="M22 162 L22 152 C32 152 38 148 42 144 L52 150 C64 154 80 156 94 158 C98 159 99 160 99 162 Z" />
+            </svg>
             <span className="card-caption">More from what you own</span>
           </div>
           <span className="art-star star-one">✳</span>
@@ -143,7 +141,10 @@ export function TodayView({
           {seasonTemperatureWarning(context)}
         </p>
       )}
-      <div className="outfit-panel">
+      <div
+        className="outfit-panel"
+        key={result.items.map((g) => g.id).join("-") || "empty"}
+      >
         <div className="outfit-top">
           <div>
             <div className="look-name">

@@ -18,6 +18,7 @@ RUN groupadd --gid 1001 style && useradd --uid 1001 --gid 1001 --no-create-home 
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build --chown=style:style /app/.next/standalone ./
 COPY --from=build --chown=style:style /app/.next/static ./.next/static
+COPY --from=build --chown=style:style /app/public ./public
 COPY --from=build --chown=style:style /app/src/server ./src/server
 COPY --from=build --chown=style:style /app/src/domain ./src/domain
 COPY --from=build --chown=style:style /app/scripts/analysis-worker.ts ./scripts/analysis-worker.ts

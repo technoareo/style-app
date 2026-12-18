@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download, UserRound } from "lucide-react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ItemEditor } from "../components/ItemEditor";
 import { AccountDialog } from "../components/AccountDialog";
 import { AuthScreen } from "../components/AuthScreen";
@@ -157,56 +158,79 @@ function WardrobeApp({
             onOpen={() => setUploadOpen(true)}
           />
         )}
-        {tab === "Today" && (
-          <TodayView
-            wardrobe={store.wardrobe}
-            result={result}
-            context={context}
-            onContext={setContext}
-            onSave={() =>
-              store.saveLook(
-                result.items,
-                result.message,
-                context.occasion,
-                context.season && context.season !== "any"
-                  ? context.season
-                  : undefined,
-              )
-            }
-            onAddPhotos={() => setUploadOpen(true)}
-            onSample={store.loadSample}
-            onEdit={setEditing}
-          />
-        )}
-        {tab === "My wardrobe" && (
-          <WardrobeView
-            wardrobe={store.wardrobe}
-            collectionLabel={collectionLabel}
-            onUpload={() => setUploadOpen(true)}
-            onAddBlank={addBlank}
-            onEdit={setEditing}
-          />
-        )}
-        {tab === "Plan" && (
-          <SavedView
-            looks={store.looks}
-            onRemove={store.removeLook}
-            onExplore={() => changeTab("Today")}
-          />
-        )}
-        {tab === "Insights" && (
-          <section className="coming-soon" aria-labelledby="insights-title">
-            <span className="eyebrow">YOUR WEARING PATTERNS</span>
-            <h1 id="insights-title">Insights are learning.</h1>
-            <p>
-              Wear history, rotation and cost-per-wear arrive after the new
-              daily feedback loop. Your wardrobe is ready for that upgrade.
-            </p>
-            <button className="primary" onClick={() => changeTab("My wardrobe")}>
-              Review your closet
-            </button>
-          </section>
-        )}
+        <MotionConfig reducedMotion="user">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={tab}
+              className="tab-screen"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] },
+              }}
+              exit={{ opacity: 0, y: -8, transition: { duration: 0.14 } }}
+            >
+              {tab === "Today" && (
+                <TodayView
+                  wardrobe={store.wardrobe}
+                  result={result}
+                  context={context}
+                  onContext={setContext}
+                  onSave={() =>
+                    store.saveLook(
+                      result.items,
+                      result.message,
+                      context.occasion,
+                      context.season && context.season !== "any"
+                        ? context.season
+                        : undefined,
+                    )
+                  }
+                  onAddPhotos={() => setUploadOpen(true)}
+                  onSample={store.loadSample}
+                  onEdit={setEditing}
+                />
+              )}
+              {tab === "My wardrobe" && (
+                <WardrobeView
+                  wardrobe={store.wardrobe}
+                  collectionLabel={collectionLabel}
+                  onUpload={() => setUploadOpen(true)}
+                  onAddBlank={addBlank}
+                  onEdit={setEditing}
+                />
+              )}
+              {tab === "Plan" && (
+                <SavedView
+                  looks={store.looks}
+                  onRemove={store.removeLook}
+                  onExplore={() => changeTab("Today")}
+                />
+              )}
+              {tab === "Insights" && (
+                <section
+                  className="coming-soon"
+                  aria-labelledby="insights-title"
+                >
+                  <span className="eyebrow">YOUR WEARING PATTERNS</span>
+                  <h1 id="insights-title">Insights are learning.</h1>
+                  <p>
+                    Wear history, rotation and cost-per-wear arrive after the
+                    new daily feedback loop. Your wardrobe is ready for that
+                    upgrade.
+                  </p>
+                  <button
+                    className="primary"
+                    onClick={() => changeTab("My wardrobe")}
+                  >
+                    Review your closet
+                  </button>
+                </section>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </MotionConfig>
         <footer>
           <span>PRIVATE TO YOUR ACCOUNT · {store.status.toUpperCase()}</span>
           <button className="text-link" onClick={store.exportBackup}>

@@ -1508,15 +1508,17 @@ select:focus,
   padding: 26px;
   box-shadow: 0 14px 0 -6px var(--tile), 0 26px 0 -12px #e2d8c4, var(--shadow-lg);
   margin-bottom: 26px;
-  animation: ssCard 650ms var(--spring) both;
+  /* Motion slides the card in and lets it be swiped; no CSS animation here,
+     because a CSS transform animation would override the drag. */
+  cursor: grab;
 }
+.outfit-panel:active { cursor: grabbing; }
 .look-name { font-family: var(--serif); font-size: 30px; font-weight: 500; line-height: 1.15; color: var(--navy); }
 .look-description { font-size: 14px; color: var(--muted); font-style: normal; }
 .look-items { gap: 14px; }
-.look-item { background: var(--paper); border-radius: 18px; padding: 10px; animation: ssPop 500ms var(--spring) both; }
-.look-item:nth-child(2) { animation-delay: 90ms; }
-.look-item:nth-child(3) { animation-delay: 180ms; }
-.look-item:nth-child(4) { animation-delay: 270ms; }
+.look-item { background: var(--paper); border-radius: 18px; padding: 10px; }
+.swipe-hint { display: none; margin: 14px 0 0; font-size: 12px; letter-spacing: 0.4px; color: var(--muted); text-align: center; }
+@media (pointer: coarse) { .swipe-hint { display: block; } }
 .look-item-button { border: 0; text-align: left; color: inherit; }
 .look-item-button:hover { background: var(--tile); }
 .item-visual { background: var(--tile); border-radius: 14px; }

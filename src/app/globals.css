@@ -1809,3 +1809,37 @@ footer .text-link {
     transform: none;
   }
 }
+
+/* Swap a piece: a quiet inline panel, no modal; every control is at least 44px. */
+.swap-area { margin-top: .85rem; }
+.swap-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+.swap-actions button { min-height: 44px; min-width: 44px; }
+.swap-panel {
+  margin-top: .65rem;
+  padding: .85rem 1rem;
+  border: 1.5px dashed var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.swap-panel > p { margin: 0 0 .6rem; font-weight: 650; }
+.swap-panel ul { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .5rem; }
+.swap-panel li { border: 1px solid var(--line); border-radius: 10px; }
+.swap-panel li:hover, .swap-panel li:focus-within { border-color: var(--ink); }
+.swap-panel li.swap-mismatch { border-style: dashed; border-color: var(--basting); }
+.swap-panel li button {
+  display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 44px; text-align: left;
+  padding: .55rem .75rem; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.swap-panel .swap-note { margin: 0; padding: 0 .75rem .6rem; font-size: .86rem; font-weight: 400; color: var(--muted); }
+.swap-flag { color: var(--basting) !important; font-weight: 650; }
+.swap-panel li button > b, .swap-text b { display: block; }
+.swap-panel li button > span:not(.alt-thumb):not(.swap-text), .swap-text > span { display: block; font-size: .86rem; color: var(--muted); }
+.swap-text { min-width: 0; }
+.swap-panel > div { display: flex; flex-wrap: wrap; gap: .55rem; }
+.swap-panel > div button { min-height: 44px; min-width: 44px; }
+.swap-empty { font-weight: 500; color: var(--ink); }
+.swap-status { margin: .65rem 0 0; color: var(--ink); font-weight: 600; }
+.swap-status:empty { display: none; }
+.swap-panel [tabindex="-1"]:focus, .swap-status:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }

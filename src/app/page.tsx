@@ -14,7 +14,7 @@ import { UploadDialog } from "../components/UploadDialog";
 import { AnalysisBanner } from "../components/AnalysisBanner";
 import { BackupLookReview } from "../components/BackupLookReview";
 import { useAnalysisJobs } from "../hooks/useAnalysisJobs";
-import { buildLook, type StyleContext } from "../domain/outfit";
+import { buildLook, manualLook, swapChoices, swapIds, type StyleContext } from "../domain/outfit";
 import { deriveWardrobeMemory } from "../domain/memory";
 import type { Garment } from "../domain/types";
 import { useStyleStore } from "../hooks/useStyleStore";
@@ -100,10 +100,45 @@ function WardrobeApp({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [context.occasion, context.season, context.temperature, context.indoorAc, todayVisit, styleFeedback.loading],
   );
-  const result = useMemo(
-    () => buildLook(store.wardrobe, { ...context, rotationCounts: history.rotationCounts, memory: history.memory }),
-    [store.wardrobe, context, history],
+  const lookContext = useMemo<StyleContext>(
+    () => ({ ...context, rotationCounts: history.rotationCounts, memory: history.memory }),
+    [context, history],
   );
+  const built = useMemo(() => buildLook(store.wardrobe, lookContext), [store.wardrobe, lookContext]);
+  // "Swap a piece": the ids of an outfit the person composed. The displayed look
+  // is rebuilt from the live Closet every time, so it can never show a piece that
+  // was removed or made unavailable, and the one `result` below is what the rack
+  // previews, Save look stores and feedback is attributed to.
+  const [manualIds, setManualIds] = useState<string[] | null>(null);
+  const [manualNotice, setManualNotice] = useState("");
+  const manual = useMemo(
+    () => (manualIds ? manualLook(store.wardrobe, lookContext, manualIds) : null),
+    [manualIds, store.wardrobe, lookContext],
+  );
+  useEffect(() => {
+    if (manualIds && !manual) {
+      setManualIds(null);
+      setManualNotice("A piece in your swapped outfit changed in your Closet, so Today is showing the suggested look again.");
+    }
+  }, [manualIds, manual]);
+  const result = manual ?? built;
+  // Any deliberate plan change or whole-look choice (another combination, an
+  // alternative, occasion, season, temperature, air-conditioning) starts fresh.
+  const changeContext: typeof setContext = (next) => {
+    setManualIds(null);
+    setManualNotice("");
+    setContext(next);
+  };
+  const swapPiece = (targetId: string, replacementId: string) => {
+    // Re-checked against the live Closet at the moment of the tap.
+    const offered = swapChoices(store.wardrobe, lookContext, result.items, targetId);
+    if (!offered?.choices.some((choice) => choice.garment.id === replacementId)) return false;
+    const next = swapIds(result.items, targetId, replacementId);
+    if (!manualLook(store.wardrobe, lookContext, next)) return false;
+    setManualIds(next);
+    setManualNotice("");
+    return true;
+  };
   const collectionLabel = store.profileName
     ? `${store.profileName}’s collection`
     : "Your personal collection";
@@ -193,7 +228,10 @@ function WardrobeApp({
             context={context}
             rotationCounts={history.rotationCounts}
             memory={history.memory}
-            onContext={setContext}
+            onContext={changeContext}
+            manual={{ active: !!manual, notice: manualNotice }}
+            onSwapPiece={swapPiece}
+            onResetManual={() => { setManualIds(null); setManualNotice(""); }}
             onSave={() =>
               store.saveLook(
                 result.items,

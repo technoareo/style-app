@@ -1,4 +1,4 @@
-import type { Garment } from "./types";
+import { isGarmentUnavailable, type Garment } from "./types";
 import { combinationPenalty, pieceMemoryPoints, type WardrobeMemory } from "./memory";
 export type Season = NonNullable<Garment["seasons"]>[number];
 export type StyleContext = {
@@ -368,21 +368,19 @@ export const seasonTemperatureWarning = (
   return "";
 };
 
+/** Hard rules for any piece in any outfit: owned, available, reviewed and a known kind of garment. */
+const isUsable = (g: Garment) =>
+  !isGarmentUnavailable(g) &&
+  g.reviewed !== false &&
+  categorySlot(g.category) !== "unknown";
+/** Usable and allowed by the plan: formal events need formal pieces; hot days exclude warm ones. */
+const isSelectable = (g: Garment, context: StyleContext) =>
+  isUsable(g) &&
+  !(context.occasion === "formal" && g.formality !== "formal") &&
+  !(context.temperature >= HOT_AT && g.warmth === "warm");
+
 function candidateGroups(wardrobe: Garment[], context: StyleContext) {
-  const usable = wardrobe.filter(
-    (g) =>
-      g.available !== false &&
-      g.status !== "laundry" &&
-      g.status !== "archived" &&
-      g.reviewed !== false &&
-      categorySlot(g.category) !== "unknown",
-  );
-  const formal = context.occasion === "formal";
-  const candidates = usable.filter(
-    (g) =>
-      !(formal && g.formality !== "formal") &&
-      !(context.temperature >= HOT_AT && g.warmth === "warm"),
-  );
+  const candidates = wardrobe.filter((g) => isSelectable(g, context));
   // Most relevant first (fit, then formality, then id), so the per-category
   // cap keeps the relevant pieces and never depends on the order they were added.
   const groups = (slot: string) =>
@@ -402,13 +400,13 @@ type Groups = ReturnType<typeof candidateGroups>;
  * set of main pieces. Scored without recorded combinations so that resolving
  * those combinations below can ask the same question without circularity.
  */
+/** Under indoor air-conditioning on a mild day, only a light, tag-matching layer is offered. */
+const layerFits = (g: Garment, miss: number, context: StyleContext) =>
+  !context.indoorAc || context.temperature < LAYER_BELOW || (g.warmth !== "warm" && miss === 0);
 function chooseLayer(groups: Groups, core: Garment[], context: StyleContext): Garment | undefined {
   if (!(context.temperature < LAYER_BELOW || context.indoorAc)) return undefined;
   return groups("layer")
-    .filter(({ g, miss }) =>
-      !context.indoorAc || context.temperature < LAYER_BELOW ||
-      (g.warmth !== "warm" && miss === 0),
-    )
+    .filter(({ g, miss }) => layerFits(g, miss, context))
     .map((p) => ({ p, score: scoreItems([...core, p.g], context, { combinations: false }).score }))
     .sort((a, b) => byFit(a.p, b.p) || b.score - a.score)[0]?.p.g;
 }
@@ -479,6 +477,88 @@ export function rankOutfits(
   ]);
 }
 
+/** The plan as the person chose it, e.g. "work in winter". */
+const planLabel = (context: StyleContext) => {
+  const season = seasonOf(context);
+  return season
+    ? `${OCCASION_LABEL[context.occasion]} in ${season}`
+    : OCCASION_LABEL[context.occasion];
+};
+/**
+ * Adds the honest explanation of an outfit (dress code, warmth, how well the
+ * tags confirm it) to `notes` and returns its suitability. Shared by the built
+ * look and by an outfit the person composed, so both say the same true things.
+ */
+function explainChoice(
+  notes: string[],
+  core: Garment[],
+  layer: Garment | undefined,
+  choice: Garment[],
+  context: StyleContext,
+): Suitability {
+  const season = seasonOf(context);
+  const plan = planLabel(context);
+  if (
+    (context.occasion === "work" || context.occasion === "evening") &&
+    choice.some(
+      (g) =>
+        g.formality === "casual" || !g.formality || g.formality === "unknown",
+    )
+  )
+    notes.push("Best available combination; check your event’s dress code.");
+  if (choice.some((g) => !g.warmth || g.warmth === "unknown"))
+    notes.push("Warmth is unconfirmed. Check comfort before heading out.");
+  // Suitability describes the main outfit only: a layer is chosen for the
+  // temperature and must not downgrade (or upgrade) the core, but is reported.
+  const total = sumFit(core, context);
+  const dims = season ? 2 : 1;
+  const suitability: Suitability = total.miss
+    ? "mismatch"
+    : total.hit === core.length * dims
+      ? "confirmed"
+      : total.hit || total.near
+        ? "partial"
+        : "unconfirmed";
+  const main = layer ? "main pieces" : "pieces";
+  if (suitability === "mismatch")
+    notes.push(
+      `Closest match, not a confirmed fit for ${plan}: ${joinReasons(
+        core.filter((g) => fitOf(g, context).miss > 0),
+        context,
+      )}. Tag more pieces for ${plan} to improve this.`,
+    );
+  else if (suitability === "confirmed")
+    notes.push(
+      `${layer ? "Every one of the main pieces" : "Every piece"} is tagged for ${plan}.`,
+    );
+  else if (suitability === "partial" && total.hit) {
+    // Say which dimension each piece actually supports.
+    const count = (tier: (g: Garment) => Tier | null) =>
+      core.filter((g) => tier(g) === "hit").length;
+    const parts = [
+      `${count((g) => occasionTier(g, context))} of ${core.length} ${main} tagged for ${OCCASION_LABEL[context.occasion]}`,
+    ];
+    if (season)
+      parts.push(
+        `${count((g) => seasonTier(g, context))} of ${core.length} ${main} tagged for ${season}`,
+      );
+    notes.push(
+      `${parts.join(", ")}; the others have no matching tag yet, so their fit is unconfirmed.`,
+    );
+  } else if (suitability === "partial")
+    notes.push(
+      `No piece is tagged for ${plan} itself; ${NEAR_TAGS[context.occasion].join(" or ")}-tagged pieces suit it and are used.`,
+    );
+  else
+    notes.push(
+      `No piece is tagged for ${plan} yet, so this is chosen by formality and colour only. Add seasons and occasions to your items to improve it.`,
+    );
+  if (layer && fitOf(layer, context).miss > 0)
+    notes.push(
+      `The layer is added for warmth at ${context.temperature}°C and is not confirmed for ${plan}: ${mismatchReason(layer, context)}.`,
+    );
+  return suitability;
+}
 export function buildLook(
   wardrobe: Garment[],
   context: StyleContext,
@@ -544,10 +624,6 @@ export function buildLook(
   const picked = pool[Math.abs(context.variation) % pool.length];
   const core = [...picked.base.items, picked.shoe.g];
   const choice = [...core];
-  const season = seasonOf(context);
-  const plan = season
-    ? `${OCCASION_LABEL[context.occasion]} in ${season}`
-    : OCCASION_LABEL[context.occasion];
   const notes = [
     "Only items in your wardrobe are included.",
     "Colors and patterns are balanced with a simple outfit rule.",
@@ -566,65 +642,7 @@ export function buildLook(
         ? "No suitable layer available for air-conditioning."
         : "No suitable layer available. Add one for this temperature.");
   }
-  if (
-    (context.occasion === "work" || context.occasion === "evening") &&
-    choice.some(
-      (g) =>
-        g.formality === "casual" || !g.formality || g.formality === "unknown",
-    )
-  )
-    notes.push("Best available combination; check your event’s dress code.");
-  if (choice.some((g) => !g.warmth || g.warmth === "unknown"))
-    notes.push("Warmth is unconfirmed. Check comfort before heading out.");
-  // Suitability describes the main outfit only: a layer is chosen for the
-  // temperature and must not downgrade (or upgrade) the core, but is reported.
-  const total = sumFit(core, context);
-  const dims = season ? 2 : 1;
-  const suitability: Suitability = total.miss
-    ? "mismatch"
-    : total.hit === core.length * dims
-      ? "confirmed"
-      : total.hit || total.near
-        ? "partial"
-        : "unconfirmed";
-  const main = layer ? "main pieces" : "pieces";
-  if (suitability === "mismatch")
-    notes.push(
-      `Closest match, not a confirmed fit for ${plan}: ${joinReasons(
-        core.filter((g) => fitOf(g, context).miss > 0),
-        context,
-      )}. Tag more pieces for ${plan} to improve this.`,
-    );
-  else if (suitability === "confirmed")
-    notes.push(
-      `${layer ? "Every one of the main pieces" : "Every piece"} is tagged for ${plan}.`,
-    );
-  else if (suitability === "partial" && total.hit) {
-    // Say which dimension each piece actually supports.
-    const count = (tier: (g: Garment) => Tier | null) =>
-      core.filter((g) => tier(g) === "hit").length;
-    const parts = [
-      `${count((g) => occasionTier(g, context))} of ${core.length} ${main} tagged for ${OCCASION_LABEL[context.occasion]}`,
-    ];
-    if (season)
-      parts.push(
-        `${count((g) => seasonTier(g, context))} of ${core.length} ${main} tagged for ${season}`,
-      );
-    notes.push(
-      `${parts.join(", ")}; the others have no matching tag yet, so their fit is unconfirmed.`,
-    );
-  } else if (suitability === "partial")
-    notes.push(
-      `No piece is tagged for ${plan} itself; ${NEAR_TAGS[context.occasion].join(" or ")}-tagged pieces suit it and are used.`,
-    );
-  else
-    notes.push(
-      `No piece is tagged for ${plan} yet, so this is chosen by formality and colour only. Add seasons and occasions to your items to improve it.`,
-    );
-  if (layer && fitOf(layer, context).miss > 0)
-    notes.push(
-      `The layer is added for warmth at ${context.temperature}°C and is not confirmed for ${plan}: ${mismatchReason(layer, context)}.`,
-    );
+  const suitability = explainChoice(notes, core, layer, choice, context);
   return {
     items: choice,
     complete: true,
@@ -637,6 +655,117 @@ export function buildLook(
     notes,
     suitability,
   };
+}
+/** How many replacements "Swap a piece" offers. */
+export const SWAP_CHOICES = 2;
+const SLOT_NOUN: Record<string, string> = {
+  top: "top",
+  bottom: "bottom",
+  onepiece: "dress or one-piece",
+  shoes: "pair of shoes",
+  layer: "layer",
+};
+/** `mismatch`: tagged only for something else; offered only when nothing tag-compatible exists. */
+export type SwapChoice = { garment: Garment; note: string; mismatch: boolean };
+export type SwapChoices = { target: Garment; choices: SwapChoice[]; empty: string };
+
+/**
+ * Up to SWAP_CHOICES like-for-like replacements for one piece of the displayed
+ * outfit, from the person's own Closet. Every other piece (a displayed layer
+ * included) stays exactly as it is. A replacement must obey the same hard rules
+ * as any recommendation (available, reviewed, formal plan, hot day, layer rule),
+ * is never a piece already in the outfit, and is ranked by the same fit tiers
+ * and score as the ranker, so recent private feedback applies. A piece tagged
+ * for another plan is offered only when no tag-compatible one exists.
+ */
+export function swapChoices(
+  wardrobe: Garment[],
+  context: StyleContext,
+  current: Garment[],
+  targetId: string,
+): SwapChoices | null {
+  const target = current.find((g) => g.id === targetId);
+  if (!target) return null;
+  const slot = categorySlot(target.category);
+  const inLook = new Set(current.map((g) => g.id));
+  const sameKind = wardrobe.filter((g) => !inLook.has(g.id) && categorySlot(g.category) === slot);
+  const ranked = sameKind
+    .filter((g) => isSelectable(g, context))
+    .map((g) => ({ g, fit: fitOf(g, context) }))
+    .filter(({ g, fit }) => slot !== "layer" || layerFits(g, fit.miss, context))
+    .map((entry) => ({
+      ...entry,
+      score: scoreItems(current.map((c) => (c.id === targetId ? entry.g : c)), context).score,
+    }))
+    .sort((a, b) => byFit(a.fit, b.fit) || b.score - a.score || a.g.id.localeCompare(b.g.id));
+  const plan = planLabel(context);
+  const tier = ranked.filter((r) => r.fit.miss === ranked[0]?.fit.miss);
+  const choices = tier.slice(0, SWAP_CHOICES).map(({ g, fit }) => ({
+    garment: g,
+    mismatch: fit.miss > 0,
+    note:
+      (fit.miss
+        ? `Not confirmed for ${plan}: ${mismatchReason(g, context)}.`
+        : fit.hit
+          ? `Tagged for ${plan}.`
+          : fit.near
+            ? `Suits ${plan} through a related tag.`
+            : "No tag for this plan yet, so its fit is unconfirmed.") +
+      (context.memory?.pieces.has(g.id) ? " You flagged it for a similar plan recently." : ""),
+  }));
+  const noun = SLOT_NOUN[slot] ?? "piece";
+  return {
+    target,
+    choices,
+    empty: choices.length
+      ? ""
+      : sameKind.length
+        ? `No other ${noun} is eligible to replace ${target.name} for this plan. Pieces that are unavailable, still awaiting review or not suited to the plan are left out.`
+        : `You have no other ${noun} in your Closet to replace ${target.name}.`,
+  };
+}
+
+/** The visible outfit's ids with one piece replaced in place; everything else is untouched. */
+export const swapIds = (current: Garment[], targetId: string, replacementId: string) =>
+  current.map((g) => (g.id === targetId ? replacementId : g.id));
+
+/**
+ * The outfit the person composed, rebuilt from the live Closet, or null when it
+ * is no longer valid: a piece was removed, made unavailable or unreviewed,
+ * changed to a different kind, no longer suits the plan, or the pieces no longer
+ * form a whole outfit. Never returns an outfit containing an unavailable piece.
+ */
+export function manualLook(
+  wardrobe: Garment[],
+  context: StyleContext,
+  ids: readonly string[],
+): LookResult | null {
+  if (new Set(ids).size !== ids.length) return null;
+  const byId = new Map(wardrobe.map((g) => [g.id, g]));
+  const items: Garment[] = [];
+  for (const id of ids) {
+    const g = byId.get(id);
+    if (!g || !isSelectable(g, context)) return null;
+    items.push(g);
+  }
+  const slot = (name: string) => items.filter((g) => categorySlot(g.category) === name);
+  const [tops, bottoms, ones, shoes, layers] = [slot("top"), slot("bottom"), slot("onepiece"), slot("shoes"), slot("layer")];
+  const whole =
+    shoes.length === 1 &&
+    layers.length <= 1 &&
+    items.length === tops.length + bottoms.length + ones.length + shoes.length + layers.length &&
+    ((ones.length === 1 && !tops.length && !bottoms.length) || (!ones.length && tops.length === 1 && bottoms.length === 1));
+  if (!whole) return null;
+  const [layer] = layers;
+  if (layer && !((context.temperature < LAYER_BELOW || context.indoorAc) && layerFits(layer, fitOf(layer, context).miss, context)))
+    return null;
+  const core = items.filter((g) => g !== layer);
+  const notes = [
+    "Only items in your wardrobe are included.",
+    "You chose some pieces yourself, so this is not the suggested look.",
+  ];
+  const suitability = explainChoice(notes, core, layer, items, context);
+  return { items, complete: true, message: "Your swapped look", notes, suitability };
 }
 export const suggestLook = (wardrobe: Garment[]) =>
   buildLook(wardrobe, { occasion: "everyday", temperature: 25, variation: 0 })

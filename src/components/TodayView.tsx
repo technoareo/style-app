@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { ArrowLeftRight, Check, Heart, Minus, Plus, Shuffle, Sparkles, ThumbsDown, Shirt } from "lucide-react";
 import { feedbackReasonLabels, feedbackReasonSchema, itemFeedbackReasons, type FeedbackDecision, type FeedbackReason } from "../domain/feedback";
 import { isGarmentUnavailable, type Garment, type LaundryOutcome } from "../domain/types";
 import type { parseSingaporeWeather } from "../server/singaporeWeather";
@@ -7,6 +7,7 @@ import { ApiError } from "../data/serverRepository";
 import {
   buildLook,
   seasonTemperatureWarning,
+  swapChoices,
   type LookResult,
   type StyleContext,
 } from "../domain/outfit";
@@ -26,6 +27,11 @@ type Props = {
   onAddPhotos: () => void;
   onSample: () => void;
   onEdit: (g: Garment) => void;
+  /** An outfit the person composed with "Swap a piece"; `notice` explains a reset caused by a Closet edit. */
+  manual: { active: boolean; notice: string };
+  /** Returns false (and changes nothing) if the replacement is no longer an eligible choice. */
+  onSwapPiece: (targetId: string, replacementId: string) => boolean;
+  onResetManual: () => void;
   /** Explicit Closet change after laundry feedback. Never called by logging feedback itself. */
   onMarkLaundry: (garmentId: string) => Promise<LaundryOutcome>;
   onFeedback: (decision: FeedbackDecision, reason?: FeedbackReason, localDate?: string, reasonItemId?: string) => Promise<void>;
@@ -37,7 +43,8 @@ const OCCASION_WORD: Record<StyleContext["occasion"], string> = {
   evening: "Evening out",
   formal: "Formal event",
 };
-const signature = (items: Garment[]) => items.map((g) => g.id).join("|");
+/** Collision-free: ids may contain any character, so they are encoded, never joined with a separator. */
+const signature = (items: Garment[]) => JSON.stringify(items.map((g) => g.id));
 const commonFeedbackReasons: readonly FeedbackReason[] = [
   "fit", "temperature", "occasion", "comfort", "laundry", "repeat", "other",
 ];
@@ -68,6 +75,9 @@ export function TodayView({
   onAddPhotos,
   onSample,
   onEdit,
+  manual,
+  onSwapPiece,
+  onResetManual,
   onMarkLaundry,
   onFeedback,
 }: Props) {
@@ -81,6 +91,24 @@ export function TodayView({
   const [moreReasons, setMoreReasons] = useState(false);
   const [piecePrompt, setPiecePrompt] = useState<{ reason: FeedbackReason; signature: string } | null>(null);
   const pieceHeading = useRef<HTMLSpanElement>(null);
+  // "Swap a piece": pick one piece, then one of up to two eligible replacements.
+  const [swap, setSwap] = useState<{ step: "pick" } | { step: "choose"; targetId: string } | null>(null);
+  const [swapStatus, setSwapStatus] = useState("");
+  const swapDomId = useId();
+  const swapTrigger = useRef<HTMLButtonElement>(null);
+  const swapHeading = useRef<HTMLParagraphElement>(null);
+  const swapStatusRef = useRef<HTMLParagraphElement>(null);
+  const swapStep = swap?.step;
+  const swapTargetId = swap && "targetId" in swap ? swap.targetId : "";
+  useEffect(() => {
+    if (swapStep) swapHeading.current?.focus();
+  }, [swapStep, swapTargetId]);
+  useEffect(() => {
+    if (swapStatus) swapStatusRef.current?.focus();
+  }, [swapStatus]);
+  useEffect(() => {
+    if (!manual.active) setSwapStatus("");
+  }, [manual.active]);
   // Offered only after laundry feedback for one specific piece was saved. It is
   // keyed by that piece, not by the outfit, so Swap changing the outfit keeps it.
   const [laundryOffer, setLaundryOffer] = useState<{ itemId: string; name: string } | null>(null);
@@ -204,16 +232,36 @@ export function TodayView({
   // shown a different look. The causes named are the baseline pieces or the exact
   // combination that the feedback really demoted.
   const memoryNotes = useMemo(() => {
-    if (!result.complete || !hasMemory(memory)) return [];
+    // A hand-composed outfit is not shaped by feedback ranking, so it never claims to be.
+    if (!result.complete || manual.active || !hasMemory(memory)) return [];
     const baseline = buildLook(wardrobe, { ...context, rotationCounts, memory: undefined });
     if (!baseline.complete || signature(baseline.items) === currentSignature) return [];
     const names = new Map(wardrobe.map((g) => [g.id, g.name]));
     return memoryExplanations(baseline.items.map((g) => g.id), memory, (id) => names.get(id) ?? "That piece");
-  }, [wardrobe, context, rotationCounts, memory, result.complete, currentSignature]);
+  }, [wardrobe, context, rotationCounts, memory, manual.active, result.complete, currentSignature]);
 
   const choose = (offset: number) => {
     setRehang(true);
     onContext({ ...context, variation: context.variation + offset });
+  };
+  // The panel belongs to the outfit it was opened on: if that changes (a plan
+  // change, a whole-look choice, an invalidation), it closes rather than offer
+  // replacements for pieces no longer shown.
+  useEffect(() => {
+    setSwap(null);
+  }, [currentSignature]);
+  const swapOffer = swap?.step === "choose"
+    ? swapChoices(wardrobe, { ...context, rotationCounts, memory }, result.items, swap.targetId)
+    : null;
+  const cancelSwap = () => {
+    setSwap(null);
+    swapTrigger.current?.focus();
+  };
+  const chooseReplacement = (targetName: string, targetId: string, replacementId: string, replacementName: string) => {
+    setSwap(null);
+    setSwapStatus(onSwapPiece(targetId, replacementId)
+      ? `Swapped ${targetName} for ${replacementName}. This outfit is what Save look and your feedback will use.`
+      : `${replacementName} is no longer an eligible choice, so nothing changed.`);
   };
   const respond = async (decision: FeedbackDecision, reason?: FeedbackReason, reasonItemId?: string) => {
     if (submittingFeedback.current || feedback) return;
@@ -410,6 +458,77 @@ export function TodayView({
               </button>
             )}
           </div>
+          {result.complete && result.items.length > 0 && (
+            <div className="swap-area">
+              <div className="swap-actions">
+                <button ref={swapTrigger} type="button" className="outline-button" aria-expanded={!!swap}
+                  aria-controls="swap-panel" onClick={() => (swap ? cancelSwap() : setSwap({ step: "pick" }))}>
+                  <ArrowLeftRight size={16} /> Swap a piece
+                </button>
+                {manual.active && (
+                  <button type="button" className="text-link" onClick={onResetManual}>Back to the suggested look</button>
+                )}
+              </div>
+              {swap && (
+                <div id="swap-panel" className="swap-panel" role="group" aria-labelledby="swap-title"
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      event.stopPropagation();
+                      cancelSwap();
+                    }
+                  }}>
+                  {swap.step === "pick" ? (
+                    <>
+                      <p id="swap-title" ref={swapHeading} tabIndex={-1}>Which piece would you like to swap?</p>
+                      <ul>
+                        {result.items.map((item) => (
+                          <li key={item.id}>
+                            <button type="button" onClick={() => setSwap({ step: "choose", targetId: item.id })}>
+                              <b>{item.name}</b>
+                              <span>{item.category}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                      <div><button type="button" className="text-link" onClick={cancelSwap}>Cancel</button></div>
+                    </>
+                  ) : swapOffer ? (
+                    <>
+                      <p id="swap-title" ref={swapHeading} tabIndex={-1}>Swap {swapOffer.target.name} for</p>
+                      {swapOffer.choices.length ? (
+                        <ul>
+                          {swapOffer.choices.map(({ garment, note, mismatch }, index) => (
+                            <li key={garment.id} className={mismatch ? "swap-mismatch" : undefined}>
+                              {/* The note is the button's description, not part of its name, and its id is generated (item ids may contain spaces). */}
+                              <button type="button" aria-describedby={`${swapDomId}-note-${index}`}
+                                onClick={() => chooseReplacement(swapOffer.target.name, swapOffer.target.id, garment.id, garment.name)}>
+                                <span className={`alt-thumb fabric-${garment.category.toLowerCase().replace(/[^a-z]+/g, "-")}`} aria-hidden="true">
+                                  <GarmentThumb garment={garment} />
+                                </span>
+                                <span className="swap-text">
+                                  <b>{garment.name}</b>
+                                  <span>{garment.category}{garment.color ? ` · ${garment.color}` : ""}</span>
+                                  {mismatch && <span className="swap-flag">Not confirmed for this plan</span>}
+                                </span>
+                              </button>
+                              <p id={`${swapDomId}-note-${index}`} className="swap-note">{note}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p role="status" className="swap-empty">{swapOffer.empty}</p>
+                      )}
+                      <div>
+                        <button type="button" className="text-link" onClick={() => setSwap({ step: "pick" })}>Choose another piece</button>
+                        <button type="button" className="text-link" onClick={cancelSwap}>Cancel</button>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          )}
+          <p className="swap-status" role="status" tabIndex={-1} ref={swapStatusRef}>{swapStatus || manual.notice}</p>
           {result.complete && wearFeedbackEnabled && <div className="daily-feedback" aria-label="Tell us about this look">
             <p>{feedback === "wore" ? "Added to your rotation." : feedback === "swap" ? "Swapped—and we saved why." : feedback === "skip" ? "Noted for next time." : "What did you decide?"}</p>
             <div className="feedback-day" role="group" aria-label="Day worn">

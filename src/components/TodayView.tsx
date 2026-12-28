@@ -1,7 +1,13 @@
 import { Heart, Plus, Shuffle, Sparkles } from "lucide-react";
+import { motion, useMotionValue, useTransform } from "motion/react";
 import type { Garment } from "../domain/types";
-import type { LookResult, StyleContext } from "../domain/outfit";
+import {
+  seasonTemperatureWarning,
+  type LookResult,
+  type StyleContext,
+} from "../domain/outfit";
 import { GarmentThumb } from "./GarmentThumb";
+import { swipeAction } from "./swipe";
 import { WardrobeCard } from "./WardrobeCard";
 type Props = {
   wardrobe: Garment[];
@@ -23,6 +29,10 @@ export function TodayView({
   onSample,
   onEdit,
 }: Props) {
+  const dragX = useMotionValue(0);
+  const tilt = useTransform(dragX, [-220, 0, 220], [-7, 0, 7]);
+  const anotherLook = () =>
+    onContext({ ...context, variation: context.variation + 1 });
   return (
     <>
       <section className="hero">
@@ -33,25 +43,29 @@ export function TodayView({
             <br />
             <em>Feel like you.</em>
           </h1>
-          <p>
-            Discover fresh combinations of the clothes you already own. One
-            photo is all it takes to begin.
-          </p>
+          <p>New looks from clothes you already own.</p>
           <button className="primary" onClick={onAddPhotos}>
             <Plus size={16} /> Add my clothes
           </button>
         </div>
-        <div className="hero-art">
+        <div className="hero-art" aria-hidden="true">
           <div className="sun-disc" />
           <div className="editorial-card">
             <span className="look-tag">THE DAILY EDIT</span>
-            <div className="outfit-emoji">
-              👕
-              <br />
-              👖
-              <br />
-              👞
-            </div>
+            <svg className="outfit-lines" viewBox="0 0 120 170">
+              <path
+                className="draw"
+                d="M42 12 L30 18 L18 34 L30 42 L36 36 L36 76 L84 76 L84 36 L90 42 L102 34 L90 18 L78 12 C75 20 68 23 60 23 C52 23 45 20 42 12 Z"
+              />
+              <path
+                className="draw draw-2"
+                d="M38 84 L82 84 L86 140 L68 140 L60 104 L52 140 L34 140 Z"
+              />
+              <path
+                className="draw draw-3"
+                d="M22 162 L22 152 C32 152 38 148 42 144 L52 150 C64 154 80 156 94 158 C98 159 99 160 99 162 Z"
+              />
+            </svg>
             <span className="card-caption">More from what you own</span>
           </div>
           <span className="art-star star-one">✳</span>
@@ -59,7 +73,6 @@ export function TodayView({
       </section>
       <div className="section-heading" id="look">
         <div>
-          <span className="eyebrow">MADE FOR YOUR PLANS</span>
           <h2>What are we dressing for?</h2>
         </div>
       </div>
@@ -84,6 +97,27 @@ export function TodayView({
             <option value="formal">Formal event</option>
           </select>
         </label>
+        <label htmlFor="style-season">
+          Season
+          <select
+            id="style-season"
+            aria-label="Season"
+            value={context.season ?? "any"}
+            onChange={(e) =>
+              onContext({
+                ...context,
+                season: e.target.value as NonNullable<StyleContext["season"]>,
+                variation: 0,
+              })
+            }
+          >
+            <option value="any">Any season</option>
+            <option value="spring">Spring</option>
+            <option value="summer">Summer</option>
+            <option value="autumn">Autumn</option>
+            <option value="winter">Winter</option>
+          </select>
+        </label>
         <label htmlFor="style-temperature">
           Temperature · °C
           <input
@@ -106,40 +140,78 @@ export function TodayView({
         <button
           className="outline-button"
           disabled={!result.complete}
-          onClick={() =>
-            onContext({ ...context, variation: context.variation + 1 })
-          }
+          onClick={anotherLook}
         >
           <Shuffle size={15} /> Another combination
         </button>
       </div>
-      <div className="outfit-panel">
+      {seasonTemperatureWarning(context) && (
+        <p className="styling-warning" role="status">
+          {seasonTemperatureWarning(context)}
+        </p>
+      )}
+      <motion.div
+        className="outfit-panel"
+        key={result.items.map((g) => g.id).join("-") || "empty"}
+        style={{ x: dragX, rotate: tilt, touchAction: "pan-y" }}
+        initial={{ opacity: 0, x: 60 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ type: "spring", stiffness: 260, damping: 24 }}
+        drag={result.complete ? "x" : false}
+        dragDirectionLock
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.6}
+        onDragEnd={(_, info) => {
+          const action = swipeAction(
+            info.offset.x,
+            info.velocity.x,
+            result.complete,
+          );
+          if (action === "next") anotherLook();
+          if (action === "save") onSave();
+        }}
+      >
         <div className="outfit-top">
           <div>
             <div className="look-name">
               {result.complete ? result.message : "Let’s build your first look"}
             </div>
-            <p className="look-description">
-              {result.complete
-                ? "A combination from your wardrobe, ready to make your own."
-                : result.message}
-            </p>
+            {(!result.complete || result.suitability === "mismatch") && (
+              <p className="look-description">
+                {!result.complete
+                  ? result.message
+                  : "The closest match in your wardrobe. It is not confirmed for this plan."}
+              </p>
+            )}
           </div>
           {result.complete && (
-            <button className="save-button" onClick={onSave}>
+            <motion.button
+              className="save-button"
+              onClick={onSave}
+              whileTap={{ scale: 0.92 }}
+            >
               <Heart size={16} />
               Save look
-            </button>
+            </motion.button>
           )}
         </div>
         {!!result.items.length && (
           <>
             <div className="look-items">
-              {result.items.map((g) => (
-                <button
+              {result.items.map((g, i) => (
+                <motion.button
                   className="look-item look-item-button"
                   key={g.id}
                   onClick={() => onEdit(g)}
+                  initial={{ opacity: 0, y: 12, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 320,
+                    damping: 22,
+                    delay: 0.12 + i * 0.08,
+                  }}
+                  whileTap={{ scale: 0.97 }}
                 >
                   <div className="item-visual">
                     <GarmentThumb garment={g} />
@@ -149,13 +221,18 @@ export function TodayView({
                     <b>{g.name}</b>
                     <span>{g.color || "Color unconfirmed"}</span>
                   </div>
-                </button>
+                </motion.button>
               ))}
             </div>
+            {result.complete && (
+              <p className="swipe-hint" aria-hidden="true">
+                Swipe left for a new look, right to save
+              </p>
+            )}
             <div className="styling-note">
               <Sparkles size={16} />
               <div>
-                <b>Why this combination</b>
+                <b>Why this look</b>
                 {result.notes.map((note) => (
                   <p key={note}>{note}</p>
                 ))}
@@ -174,10 +251,9 @@ export function TodayView({
             </button>
           </div>
         )}
-      </div>
+      </motion.div>
       <div className="section-heading wardrobe-head">
         <div>
-          <span className="eyebrow">PIECES WITH POSSIBILITIES</span>
           <h2>
             In your wardrobe <span className="count">{wardrobe.length}</span>
           </h2>

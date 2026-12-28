@@ -9,9 +9,20 @@ export function WardrobeCard({
   garment: Garment;
   onEdit: (g: Garment) => void;
 }) {
+  const status =
+    garment.available === false
+      ? "Unavailable"
+      : garment.reviewed === false
+        ? "Needs review"
+        : "Ready";
   return (
     <article className="wardrobe-card">
       <div className="wardrobe-image">
+        <span
+          className={`status-badge status-${status.toLowerCase().replace(" ", "-")}`}
+        >
+          {status}
+        </span>
         <GarmentThumb garment={garment} />
         <button
           className="edit-fab"
@@ -27,18 +38,14 @@ export function WardrobeCard({
           {garment.category}
           {garment.color ? ` · ${garment.color}` : ""}
         </span>
-        <span className="item-meta">
-          {garment.brand || "Brand not set"}
-          {garment.size ? ` · Size ${garment.size}` : " · Size not set"}
-        </span>
-        <span>
-          {garment.available === false
-            ? "Unavailable to wear"
-            : garment.reviewed === false
-              ? "Needs review"
-              : "Ready to style"}
-          {["1", "2", "3", "4"].includes(garment.id) ? " · Sample item" : ""}
-        </span>
+        {(garment.brand || garment.size) && (
+          <span className="item-meta">
+            {[garment.brand, garment.size && `Size ${garment.size}`]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
+        {["1", "2", "3", "4"].includes(garment.id) && <span>Sample item</span>}
       </div>
     </article>
   );

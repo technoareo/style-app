@@ -94,7 +94,7 @@ for (const size of SIZES) {
       await page.keyboard.press("Escape");
 
       await page.getByRole("button", { name: "Add", exact: true }).click();
-      await expect(page.getByRole("dialog", { name: "Turn photos into your wardrobe" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Add from a photo" })).toBeVisible();
       await page.waitForTimeout(200);
       await shot("8-add");
       expect(await smallTargets(page), "Add touch targets").toEqual([]);

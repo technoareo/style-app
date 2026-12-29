@@ -25,12 +25,11 @@ export function SavedView({
   return (
     <div className="page-title">
       <h1>Saved looks</h1>
-      <p>Keep a snapshot of a combination you love.</p>
       {!!wardrobe.length && <button className="primary" onClick={() => setEditing("new")}>Create a look</button>}
       {!looks.length ? (
         <div className="empty-state">
-          <h2>Your favorites belong here.</h2>
-          <p>Build a look and save it for another day.</p>
+          <h2>No saved looks yet</h2>
+          <p>Save a look from Today to find it here.</p>
           <button className="primary" onClick={onExplore}>
             Explore today’s look
           </button>

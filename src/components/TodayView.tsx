@@ -14,6 +14,8 @@ import {
 import { hasMemory, memoryExplanations, type WardrobeMemory } from "../domain/memory";
 import { GarmentThumb } from "./GarmentThumb";
 import { LookRack } from "./LookRack";
+import { motion, useMotionValue, useTransform } from "motion/react";
+import { swipeAction } from "./swipe";
 import { WardrobeCard } from "./WardrobeCard";
 type Props = {
   wardrobe: Garment[];
@@ -95,6 +97,8 @@ export function TodayView({
   const [swap, setSwap] = useState<{ step: "pick" } | { step: "choose"; targetId: string } | null>(null);
   const [swapStatus, setSwapStatus] = useState("");
   const swapDomId = useId();
+  const dragX = useMotionValue(0);
+  const tilt = useTransform(dragX, [-220, 0, 220], [-4, 0, 4]);
   const swapTrigger = useRef<HTMLButtonElement>(null);
   const swapHeading = useRef<HTMLParagraphElement>(null);
   const swapStatusRef = useRef<HTMLParagraphElement>(null);
@@ -243,6 +247,18 @@ export function TodayView({
   const choose = (offset: number) => {
     setRehang(true);
     onContext({ ...context, variation: context.variation + offset });
+  };
+  const saveLook = () => {
+    if (saved) return;
+    onSave();
+    setSavedLook(currentSignature);
+  };
+  // Build 023 swipe: left asks for another combination, right saves the look.
+  // Both stay available as buttons, so the gesture is an extra, never the only way.
+  const onSwipeEnd = (offsetX: number, velocityX: number) => {
+    const action = swipeAction(offsetX, velocityX, result.complete);
+    if (action === "next") choose(1);
+    if (action === "save") saveLook();
   };
   // The panel belongs to the outfit it was opened on: if that changes (a plan
   // change, a whole-look choice, an invalidation), it closes rather than offer
@@ -415,16 +431,26 @@ export function TodayView({
           <h2 id="look-name" className="look-name">
             {result.complete ? result.message : "Let’s build your first look"}
           </h2>
-          <p className="look-description">
-            {!result.complete
-              ? result.message
-              : result.suitability === "mismatch"
-                ? "The closest combination from your wardrobe. It is not confirmed for this plan."
-                : "A combination from your wardrobe, ready to make your own."}
-          </p>
+          {(!result.complete || result.suitability === "mismatch") && (
+            <p className="look-description">
+              {!result.complete
+                ? result.message
+                : "The closest combination from your wardrobe. It is not confirmed for this plan."}
+            </p>
+          )}
 
           {result.items.length > 0 ? (
-            <LookRack items={result.items} rehang={rehang} onOpen={onEdit} />
+            <motion.div
+              className="look-swipe"
+              style={{ x: dragX, rotate: tilt, touchAction: "pan-y" }}
+              drag={result.complete ? "x" : false}
+              dragDirectionLock
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.6}
+              onDragEnd={(_, info) => onSwipeEnd(info.offset.x, info.velocity.x)}
+            >
+              <LookRack items={result.items} rehang={rehang} onOpen={onEdit} />
+            </motion.div>
           ) : (
             <div className="rack rack-empty">
               <div className="rack-empty-art" aria-hidden="true">
@@ -435,6 +461,9 @@ export function TodayView({
             </div>
           )}
 
+          {result.complete && result.items.length > 0 && (
+            <p className="swipe-hint" aria-hidden="true">Swipe left for a new look, right to save</p>
+          )}
           <div className="look-actions">
             <button
               className="outline-button"
@@ -447,11 +476,7 @@ export function TodayView({
               <button
                 className={`save-button ${saved ? "is-saved" : ""}`}
                 aria-live="polite"
-                onClick={() => {
-                  if (saved) return;
-                  onSave();
-                  setSavedLook(currentSignature);
-                }}
+                onClick={saveLook}
               >
                 {saved ? <Check size={16} /> : <Heart size={16} />}
                 {saved ? "Saved to Plan" : "Save look"}

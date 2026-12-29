@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Download, UserRound } from "lucide-react";
+import { MotionConfig, motion } from "motion/react";
 import { ItemEditor } from "../components/ItemEditor";
 import { AccountDialog } from "../components/AccountDialog";
 import { AuthScreen } from "../components/AuthScreen";
@@ -221,6 +222,13 @@ function WardrobeApp({
             onOpen={() => setUploadOpen(true)}
           />
         )}
+        <MotionConfig reducedMotion="user">
+            <motion.div
+              key={tab}
+              className="tab-screen"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] } }}
+            >
         {tab === "Today" && (
           <TodayView
             wardrobe={store.wardrobe}
@@ -277,6 +285,8 @@ function WardrobeApp({
         {tab === "Insights" && (
           <InsightsView insights={styleFeedback.insights} wardrobe={store.wardrobe} loading={styleFeedback.loading} error={styleFeedback.error} />
         )}
+            </motion.div>
+        </MotionConfig>
         <footer>
           <span>PRIVATE TO YOUR ACCOUNT · {store.status.toUpperCase()}</span>
           <button className="text-link" onClick={store.exportBackup}>
@@ -335,6 +345,10 @@ function WardrobeApp({
             store.notify(`${items.length} items added and saved`);
           }}
           onClose={() => setUploadOpen(false)}
+          onManual={() => {
+            setUploadOpen(false);
+            addBlank();
+          }}
         />
       )}
       {editing && (

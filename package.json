@@ -29,6 +29,7 @@
     "better-auth": "^1.7.7",
     "kysely": "0.29.6",
     "lucide-react": "^0.468.0",
+    "motion": "^15.0.3",
     "next": "^15.5.29",
     "nodemailer": "^10.4.0",
     "proper-lockfile": "^4.1.2",

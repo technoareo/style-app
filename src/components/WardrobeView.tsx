@@ -70,25 +70,13 @@ export function WardrobeView({
         <h1>Your closet</h1>
         <p>
           {wardrobe.length} {wardrobe.length === 1 ? "piece" : "pieces"}
-          {counts.review > 0 && (
-            <>
-              {" "}
-              · <b>{counts.review} to review</b>
-            </>
-          )}
         </p>
       </div>
       <div className="upload-banner">
         <div>
-          <b>Upload a photo of each clothing item</b>
-          <p>
-            Use exactly one clothing item per photo. Local AI proposes its
-            details, and you review and correct them.
-          </p>
-          <small>
-            JPEG, PNG or WebP · Up to 6 MB · One item, fully visible, in good
-            light.
-          </small>
+          <b>One clothing item per photo</b>
+          <p>Local AI fills in the details. You check them.</p>
+          <small>JPEG, PNG or WebP · Up to 6 MB</small>
         </div>
         <button className="primary" onClick={onUpload}>
           <Camera size={16} aria-hidden="true" /> Upload photos
@@ -172,7 +160,7 @@ export function WardrobeView({
         <button className="add-card" onClick={onAddBlank}>
           <Plus aria-hidden="true" />
           <b>Add an item manually</b>
-          <span>Create a piece and enter its brand and size</span>
+          <span>Type in the details</span>
         </button>
       </div>
     </>

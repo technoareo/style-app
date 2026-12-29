@@ -43,10 +43,13 @@ export function WardrobeCard({
           {garment.category}
           {garment.color ? ` · ${garment.color}` : ""}
         </span>
-        <span className="item-meta">
-          {garment.brand || "Brand not set"}
-          {garment.size ? ` · Size ${garment.size}` : " · Size not set"}
-        </span>
+        {(garment.brand || garment.size) && (
+          <span className="item-meta">
+            {[garment.brand, garment.size && `Size ${garment.size}`]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
         {["1", "2", "3", "4"].includes(garment.id) && <span>Sample item</span>}
       </div>
       <button

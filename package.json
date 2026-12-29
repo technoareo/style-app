@@ -23,10 +23,10 @@
     "restore:encrypted": "tsx scripts/restore-encrypted.ts"
   },
   "dependencies": {
-    "@better-auth/core": "1.7.7",
-    "@better-auth/kysely-adapter": "1.7.7",
+    "@better-auth/core": "1.7.32",
+    "@better-auth/kysely-adapter": "1.7.32",
     "@next/env": "^15.5.29",
-    "better-auth": "^1.7.7",
+    "better-auth": "^1.7.32",
     "kysely": "0.29.6",
     "lucide-react": "^0.468.0",
     "motion": "^15.0.3",

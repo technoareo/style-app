@@ -60,7 +60,7 @@ RUN python3 -m venv /opt/fashion-vision \
     && /opt/fashion-vision/bin/pip install --no-cache-dir --require-hashes --no-deps -r /tmp/fashion-vision-cpu-wheels.txt \
     && /opt/fashion-vision/bin/pip install --no-cache-dir --require-hashes --no-deps -r /tmp/fashion-vision-requirements.txt \
     && /opt/fashion-vision/bin/python -c "import open_clip, torch, torchvision; assert torch.tensor([1]).sum().item() == 1"
-COPY --from=build --chown=style:style /app/scripts/fashion_clip_inference.py /app/scripts/setup_fashion_clip.py ./scripts/
+COPY --from=build --chown=style:style /app/scripts/fashion_clip_inference.py /app/scripts/setup_fashion_clip.py /app/scripts/verify-fashionclip.ts ./scripts/
 ENV FASHION_MODEL_PYTHON=/opt/fashion-vision/bin/python FASHION_MODEL_DIR=/models/fashionclip
 USER style
 EXPOSE 3000
